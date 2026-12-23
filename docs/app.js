@@ -1,0 +1,437 @@
+'use strict';
+
+(() => {
+  const $ = selector => document.querySelector(selector);
+  const { today, monday, add, suggestedStart, select, importData, change, validURL } = Tracks;
+  const modal = $('#modal');
+  let doc = null, revision = 0, pending = null;
+  let state = '동기화 중', saving = false, checking = false;
+  let weekDirty = false, editDirty = false, toastTimer;
+  const narrow = matchMedia('(max-width: 900px)');
+
+  function warn(text) {
+    $('#warning').textContent = text;
+    $('#warning').hidden = !text;
+  }
+  const now = today();
+  const ui = { page: 'home', now, track: 'all', start: add(monday(now),-7), week: monday(now) };
+  const find = id => doc.projects.find(p => p.id === id);
+  function positionMarker() {
+    const label = $('.marker span');
+    if (!label) return;
+    const rail = $('.chart-grid').getBoundingClientRect();
+    const mid = $('.marker').getBoundingClientRect().left;
+    const left = Math.min(rail.right - label.offsetWidth, Math.max(rail.left, mid - label.offsetWidth / 2));
+    label.style.left = (left - mid) + 'px';
+    document.querySelectorAll('.chart-cap time span').forEach(node => {
+      const box = node.getBoundingClientRect();
+      node.style.visibility = box.left < left + label.offsetWidth + 5 && left < box.right + 5 ? 'hidden' : 'visible';
+    });
+  }
+
+  function toast(message) {
+    const node = $('#toast');
+    (modal.open ? modal : document.body).append(node);
+    node.textContent = message;
+    node.classList.add('visible');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => node.classList.remove('visible'), 2600);
+  }
+
+  function render() {
+    ui.now = today();
+    $('#side').innerHTML = Views.side(doc.projects,ui);
+    $('#bar').innerHTML = Views.header(ui);
+    $('#main').innerHTML = Views.page(doc,ui);
+    document.title = Views.pages[ui.page][0] + ' · My Tracks';
+    if (ui.page === 'week') weekDirty = false;
+    $('#bar [data-act=sidebar]').setAttribute('aria-expanded',
+      narrow.matches ? document.body.classList.contains('open') : !document.body.classList.contains('folded'));
+    positionMarker();
+    indicator(state);
+  }
+
+  function close(force = false) {
+    if (!force && editDirty && !confirm('저장하지 않은 수정을 버릴까요?')) return false;
+    editDirty = false;
+    pending = null;
+    document.body.append($('#toast'));
+    modal.close();
+    modal.replaceChildren();
+    if (!force) refresh();
+    return true;
+  }
+
+  function show(content) {
+    if (modal.open && !close()) return;
+    modal.innerHTML = content;
+    modal.showModal();
+    modal.scrollTop = 0;
+  }
+
+  function indicator(value) {
+    state = value;
+    const status = $('#sync-label');
+    if (status) {
+      status.textContent = value;
+      status.parentElement.title = value + ' · 지금 동기화';
+      status.parentElement.dataset.status = value === '동기화됨' ? 'ok' : 'pending';
+    }
+  }
+
+  let lastUse = Date.now();
+
+  let screen;
+
+  function clearBoard() {
+    screen?.destroy();
+    screen = null;
+    Vault.clear();
+    doc = pending = null;
+    revision = 0;
+    state = '잠김';
+    editDirty = weekDirty = false;
+    if (modal.open) close(true);
+    document.body.classList.remove('open','folded');
+    document.body.classList.add('locked');
+    $('#side').replaceChildren();
+    $('#bar').replaceChildren();
+    $('#toast').textContent = '';
+    warn('');
+    window.scrollTo(0,0);
+  }
+
+  function loginAgain() {
+    clearBoard();
+    $('#main').innerHTML = '<div class="panel auth-prompt"><h1>서버에 연결할 수 없습니다</h1><a href="./" class="primary">다시 시도</a></div>';
+  }
+
+  function lock(message = '',change = false) {
+    clearBoard();
+    screen = PersonalLock.mount($('#main'),{
+      change, message, onLogin:loginAgain,
+      onOpen(result,hasPin) {
+        screen = null;
+        doc = result.doc;
+        revision = result.revision;
+        ui.hasPin = hasPin;
+        ui.start = suggestedStart(doc.projects,today());
+        lastUse = Date.now();
+        document.body.classList.remove('locked');
+        state = '동기화됨';
+        navigate('home');
+      }
+    });
+  }
+
+  function expire() {
+    if ((doc || screen) && !saving && Date.now() - lastUse >= 15 * 60 * 1000) {
+      lastUse = Date.now();
+      lock('15분간 활동이 없어 잠겼습니다.');
+    }
+  }
+
+  function report(error) {
+    if (error.message === 'login') return loginAgain();
+    if (error.message === 'code') return lock();
+    const reasons = {
+      capacity: '암호화한 기록이 1.5MB를 넘었습니다. 긴 메모를 줄여 주세요.',
+      invalid: '기록 형식이 올바르지 않습니다. 입력한 내용과 날짜를 확인해 주세요.',
+      conflict: '다른 기기에서 같은 기록을 수정했습니다. 입력한 내용을 복사한 뒤 새로고침해 주세요.'
+    };
+    const text = reasons[error.message] || '서버에 저장하지 못했습니다. 연결을 확인한 뒤 다시 저장해 주세요.';
+    indicator('저장 안 됨');
+    warn(text);
+    toast(text);
+  }
+
+  async function refresh(manual = false) {
+    if (!doc || checking || saving || document.hidden) return;
+    checking = true;
+    if (manual) indicator('동기화 중');
+    const before = revision;
+    try {
+      const result = await boardRequest(revision);
+      if (saving || revision !== before) return;
+      if (result && (modal.open || weekDirty || dragId)) {
+        indicator('새 기록 있음');
+        return;
+      }
+      if (result) {
+        const first = !doc;
+        doc = result.doc;
+        revision = result.revision;
+        if (first) ui.start = suggestedStart(doc.projects,today());
+        render();
+        if (!first) toast('다른 기기의 변경 사항을 반영했습니다.');
+      }
+      if (!modal.open && !weekDirty) {
+        warn('');
+        indicator('동기화됨');
+        if (manual && !result) toast('이미 최신 상태입니다.');
+      }
+    } catch (error) {
+      if (!doc) return;
+      if (error.message === 'login') return loginAgain();
+      if (error.message === 'code') return lock();
+      indicator('연결 확인');
+      warn('서버와 연결할 수 없습니다. 연결을 확인하고 다시 시도해 주세요.');
+
+    } finally {
+      checking = false;
+    }
+  }
+
+  async function write(next, message, restoring = false) {
+    if (saving || !doc) return false;
+    saving = true;
+    indicator('저장 중');
+    $('.shell').inert = $('#side').inert = modal.inert = true;
+    try {
+      const saved = await putBoard({ revision, doc },next,restoring);
+      revision = saved.revision;
+      doc = saved.doc;
+      warn('');
+    } catch (err) {
+      report(err);
+      return false;
+    } finally {
+      saving = false;
+      $('.shell').inert = $('#side').inert = modal.inert = false;
+    }
+    if (modal.open) close(true);
+    indicator('동기화됨');
+    render();
+    toast(message);
+    return true;
+  }
+
+  async function update(next, log = '') {
+    const old = find(next.id);
+    const record = change(old, next, today(), log);
+    const projects = old ? doc.projects.map(p => p === old ? record : p) : [record, ...doc.projects];
+    const previous = { ...ui };
+    if (ui.track !== 'all' && ui.track !== next.track) ui.track = next.track;
+    if (ui.page === 'road' && !Tracks.windowBar(ui.start,28,next)) ui.start = add(monday(next.start), -7);
+    if (!await write({ ...doc, projects }, '프로젝트를 저장했습니다.')) Object.assign(ui, previous);
+  }
+
+  function saveWeek() {
+    const form = $('#week-form');
+    if (!form) return true;
+    const record = Object.fromEntries(new FormData(form));
+    return write({ ...doc, weeks: { ...doc.weeks, [ui.week]: record } }, '회고를 저장했습니다.');
+  }
+
+  function navigate(page, track = 'all') {
+    if (!Object.hasOwn(Views.pages,page)) return;
+    if (page === 'home' && ui.page !== 'home') ui.start = suggestedStart(doc.projects,today());
+    ui.page = page;
+    ui.track = track;
+    document.body.classList.remove('open');
+    render();
+    window.scrollTo(0,0);
+    $('#main').focus({ preventScroll: true });
+  }
+
+  function newItem(status) {
+    const track = ui.track === 'life' ? 'life' : 'online';
+    return {
+      id: '', track, category: track === 'life' ? '자기계발' : '웹 개발',
+      status: status || 'active', title: '', focus: '', start: today(), end: add(today(),6),
+      notes: '', url: '', tentative: false, steps: [], events: []
+    };
+  }
+
+  function saveEditor(form) {
+    const values = Object.fromEntries(new FormData(form));
+    const old = find(form.dataset.id);
+    const title = values.title.trim();
+    const url = values.url.trim();
+    if (!title) return toast('프로젝트 이름을 입력해 주세요.');
+    if (!validURL(url)) return toast('http 또는 https로 시작하는 공개 링크를 입력해 주세요.');
+    if (values.start > values.end) return toast('종료일은 시작일과 같거나 늦어야 합니다.');
+    const steps = [...form.querySelectorAll('.step')].map(row => ({
+      text: row.querySelector('[type=text]').value.trim(),
+      done: row.querySelector('[type=checkbox]').checked
+    })).filter(s => s.text);
+    const p = {
+      id: old?.id || crypto.randomUUID(), track: values.track, category: values.category, title,
+      status: values.status, start: values.start, end: values.end,
+      focus: values.focus.trim() || title.slice(0,40), tentative: !!values.tentative,
+      events: old?.events || [], notes: values.notes.trim(), url, steps
+    };
+    update(p, values.event);
+  }
+
+  function download() {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(doc,null,2)], {type: 'application/json'}));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'My-Tracks-' + today() + '.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+
+  async function readFile(input) {
+    const file = input.files[0];
+    if (!file) return;
+    const preview = $('#fileReview');
+    preview.textContent = '';
+    pending = null;
+    try {
+      if (file.size > 12 * 1024 * 1024) throw Error();
+      const data = JSON.parse((await file.text()).replace(/^\uFEFF/,''));
+      if (!preview.isConnected || input.files[0] !== file) return;
+      const result = importData(doc, data);
+      const pack = data.type === 'my-tracks-pack-v1';
+      const count = result.projects.length - doc.projects.length;
+      if (pack && !count) {
+        preview.textContent = '모든 항목이 이미 추가되어 있습니다.';
+        return;
+      }
+      preview.textContent = pack ? '새 프로젝트 ' + count + '개를 추가합니다.' :
+        '현재 프로젝트와 회고를 파일의 프로젝트 ' + result.projects.length + '개와 회고 ' + Object.keys(result.weeks).length + '주로 교체합니다.';
+      const action = document.createElement('button');
+      action.dataset.act = 'restore';
+      action.className = 'primary';
+      action.textContent = pack ? '기록 추가' : '전체 교체 및 복원';
+      preview.append(action);
+      pending = { result, pack };
+    } catch {
+      preview.textContent = '불러올 수 없습니다. My Tracks JSON 파일의 형식과 크기(12MB 이하)를 확인해 주세요.';
+    } finally { input.value = ''; }
+  }
+
+  const actions = {
+    sync: () => refresh(true),
+    lock: () => lock(),
+    pin: () => lock('',true),
+    page: id => navigate(id),
+    track: id => navigate('board',id),
+    filter: id => { ui.track = id; render(); },
+    sidebar() {
+      document.body.classList.toggle(narrow.matches ? 'open' : 'folded');
+      $('#bar [data-act=sidebar]').setAttribute('aria-expanded',
+        narrow.matches ? document.body.classList.contains('open') : !document.body.classList.contains('folded'));
+      if (document.body.classList.contains('open')) $('#side button').focus();
+    },
+    add: id => show(Views.editor(newItem(id))),
+    edit: id => show(Views.editor(find(id))),
+    close: () => close(),
+    delete(id) {
+      if (!confirm('이 프로젝트와 해당 활동 기록을 삭제할까요?')) return;
+      write({ ...doc, projects: doc.projects.filter(p => p.id !== id) }, '프로젝트를 삭제했습니다.');
+    },
+    tick(id, el) {
+      const p = find(id);
+      const index = +el.dataset.index;
+      const steps = p.steps.map((s,i) => i === index ? { ...s, done: true } : s);
+      update({ ...p, steps }, '할 일 완료 · ' + steps[index].text);
+    },
+    step() {
+      if ($('#steps').children.length >= 40) return toast('할 일은 40개까지 추가할 수 있습니다.');
+      $('#steps').insertAdjacentHTML('beforeend', Views.step());
+      $('#steps .step:last-child [type=text]').focus();
+    },
+    'remove-step'(id, el) { el.closest('.step').remove(); editDirty = true; },
+    search: () => show(Views.search(doc.projects)),
+    backup: () => show(Views.backup(doc)),
+    download, upload: () => $('#file').click(),
+    async restore() {
+      if (!pending) return;
+      if (!pending.pack && !confirm('현재 기록 전체를 백업 파일로 바꿀까요?')) return;
+      const { result, pack } = pending;
+      if (await write(result, pack ? '개인 기록을 추가했습니다.' : '백업을 복원했습니다.', !pack)) {
+        ui.start = suggestedStart(doc.projects,today());
+        navigate('home');
+      }
+    }
+  };
+
+  document.addEventListener('click', async event => {
+    if (event.target.closest('#signout')) {
+      if (weekDirty && !confirm('미저장 회고를 버리고 로그아웃할까요?')) return event.preventDefault();
+      weekDirty = false;
+      return;
+    }
+    const el = event.target.closest('[data-act]');
+    if (!el) return;
+    const { act, id = '' } = el.dataset;
+    if (saving || !doc) return;
+    if (weekDirty && act !== 'sidebar' && !await saveWeek()) return;
+    if (/^(road|week)-(prev|next|today)$/.test(act)) {
+      const [mode, dir] = act.split('-');
+      const field = mode === 'road' ? 'start' : 'week';
+      ui[field] = dir === 'today' ? add(monday(today()), mode === 'road' ? -7 : 0) :
+        add(ui[field], (dir === 'prev' ? -1 : 1) * (mode === 'road' ? 28 : 7));
+      render();
+      return;
+    }
+    actions[act]?.(id,el);
+  });
+  document.addEventListener('submit', event => {
+    event.preventDefault();
+    if (event.target.id === 'editor') saveEditor(event.target);
+    if (event.target.id === 'week-form') saveWeek();
+  });
+  document.addEventListener('input', event => {
+    if (event.target.id === 'query') $('#results').innerHTML = Views.results(select(doc.projects,'all',event.target.value));
+    if (event.target.closest('#editor')) editDirty = true;
+    if (event.target.closest('#week-form')) weekDirty = true;
+  });
+  document.addEventListener('change', e => { if (e.target.id === 'file') readFile(e.target); });
+  document.addEventListener('keydown', async e => {
+    if (saving || !doc) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      if (!modal.open && (!weekDirty || await saveWeek())) actions.search();
+    }
+    if (e.key === 'Escape' && !modal.open) document.body.classList.remove('open');
+  });
+  modal.addEventListener('cancel', e => { e.preventDefault(); if (!saving) close(); });
+  modal.addEventListener('click', e => {
+    if (e.target !== modal) return;
+    const rect = modal.getBoundingClientRect();
+    if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) close();
+  });
+  window.addEventListener('beforeunload', event => {
+    if (saving || weekDirty || editDirty) { event.preventDefault(); event.returnValue = true; }
+  });
+  window.addEventListener('focus', () => refresh());
+  window.addEventListener('online', () => refresh());
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { expire(); refresh(); } });
+  window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
+  window.addEventListener('pagehide', () => { document.documentElement.hidden = true; });
+  window.addEventListener('resize', positionMarker);
+  document.fonts.ready.then(positionMarker);
+  let dragId;
+  document.addEventListener('dragstart', e => {
+    dragId = e.target.closest('[data-project]')?.dataset.project;
+    if (dragId) e.dataTransfer.setData('text/plain',dragId);
+  });
+  document.addEventListener('dragover', e => {
+    const target = e.target.closest('[data-drop]');
+    if (!dragId || !target) return;
+    e.preventDefault();
+    document.querySelectorAll('.over').forEach(node => node.classList.remove('over'));
+    target.classList.add('over');
+  });
+  document.addEventListener('drop', e => {
+    const status = e.target.closest('[data-drop]')?.dataset.drop;
+    const p = find(dragId);
+    if (!p || !status) return;
+    e.preventDefault();
+    if (p.status !== status) update({ ...p, status });
+  });
+  document.addEventListener('dragend', () => {
+    dragId = null;
+    document.querySelectorAll('.over').forEach(node => node.classList.remove('over'));
+  });
+  for (const name of ['pointerdown','keydown','scroll','input']) {
+    document.addEventListener(name, () => { expire(); lastUse = Date.now(); }, { passive:true, capture:true });
+  }
+  setInterval(() => { expire(); if (doc) refresh(); }, 12000);
+  lock();
+
+})();

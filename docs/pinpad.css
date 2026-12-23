@@ -1,0 +1,55 @@
+.pinpad{
+  --pin-size:clamp(52px,9.4svh,72px);
+  --pin-gap:clamp(12px,6vw,26px);
+  width:min(100%,calc(3 * var(--pin-size) + 2 * var(--pin-gap)));
+  margin-inline:auto;
+  user-select:none;
+  -webkit-user-select:none;
+}
+.pin-count{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.pin-dots{display:flex;align-items:center;justify-content:center;gap:clamp(13px,4.3vw,18px);margin-bottom:clamp(16px,3svh,24px)}
+.pin-dots i{
+  display:block;
+  width:13px;
+  height:13px;
+  border:1.6px solid #8193b5;
+  border-radius:50%;
+  transition:background-color .1s,border-color .1s;
+}
+.pin-dots .filled{background:var(--blue);border-color:var(--blue)}
+.pin-dots.mismatch i{border-color:#c34449}
+.pin-keys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(8px,1.5svh,12px) var(--pin-gap)}
+.pinpad .pin-key{
+  display:flex;
+  flex-direction:column;
+  gap:1px;
+  width:100%;
+  aspect-ratio:1;
+  border-radius:50%;
+  background:#edf2fb;
+  box-shadow:inset 0 -1px 0 #263c6910;
+  color:var(--ink);
+  touch-action:manipulation;
+  transition:transform .12s,background-color .12s;
+}
+.pin-key span{font-size:clamp(1.55rem,4svh,2rem);font-weight:450;letter-spacing:0;line-height:1}
+.pin-key small{color:#445779;font-size:.625rem;font-weight:680;letter-spacing:.16em;padding-left:.16em;line-height:1.25}
+.pin-key[data-digit="1"] small{height:.78rem}
+.pin-key[data-digit="0"]{grid-column:2}
+.pinpad .pin-erase{background:transparent;color:#415575;box-shadow:none}
+.pinpad .pin-key:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.pinpad .pin-key:disabled{cursor:wait}
+@media(hover:hover){
+  .pinpad .pin-key:enabled:hover{background:#dfe8ff;color:var(--blue-dark)}
+}
+.pinpad .pin-key:enabled:active{background:#cbd9ff;transform:scale(.93);opacity:1;transition-duration:.05s}
+@media(prefers-reduced-motion:no-preference){
+  .pin-dots.mismatch{animation:pin-shake .32s ease}
+}
+@media(prefers-reduced-motion:reduce){
+  .pinpad .pin-key:enabled:active{transform:none}
+}
+@keyframes pin-shake{
+  20%,60%{transform:translateX(-6px)}
+  40%,80%{transform:translateX(6px)}
+}
