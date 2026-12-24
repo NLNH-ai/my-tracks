@@ -67,7 +67,7 @@ const Views = (() => {
 
   function links(p, projects) {
     const before = projects.find(item => item.id === p.after);
-    const parts = [];
+    const parts = p.phase ? [Tracks.phases[p.phase]] : [];
     if (p.after && p.status !== 'done') {
       const ready = before?.status === 'done' && p.status === 'plan';
       parts.push(before ? (ready ? '시작 가능 · ' : '') + before.title + (before.status === 'done' ? ' 완료' : ' 완료 후') : '연결 확인 필요');
@@ -111,7 +111,7 @@ const Views = (() => {
   }
 
   function upcoming(projects, compact) {
-    const items = projects.filter(p => p.status !== 'done' && p.steps.some(s => !s.done))
+    const items = projects.filter(p => p.status !== 'done' && p.phase !== 'pause' && p.steps.some(s => !s.done))
       .sort((a,b) => a.end.localeCompare(b.end));
     const rows = items.slice(0, compact ? 5 : undefined).map(p => {
       const n = p.steps.findIndex(s => !s.done);
@@ -146,7 +146,7 @@ const Views = (() => {
     const next = p.steps.find(s => !s.done);
     return `<article class="card ${p.track}" draggable="true" data-project="${p.id}">
       <button data-act="edit" data-id="${p.id}">
-        <small><span class="dot"></span>${names[p.track]}<span>${p.category}</span></small>
+        <small><span class="dot"></span>${names[p.track]}<span>${Tracks.directions[Tracks.direction(p)]}</span></small>
         <strong>${esc(p.title)}</strong><span class="summary">${esc(p.status !== 'done' && next ? next.text : p.focus)}</span>
         ${detail ? `<small>${detail}</small>` : ''}
         <span class="meta">${icon('CalendarDays',14)}${p.tentative ? '제안 ' : ''}${md(p.start)} – ${md(p.end)}
@@ -180,12 +180,45 @@ const Views = (() => {
       <div class="actions"><button class="primary" type="submit">${icon('Check')}회고 저장</button></div></section></form>`;
   }
 
+  function directionPanel(doc, now) {
+    const rows = Tracks.overview(doc.projects,now);
+    const total = rows.reduce((n,r) => n + r.recent.length,0);
+    const projects = items => items.map(p => `<button data-act="edit" data-id="${p.id}">
+      <span>${esc(p.title)}</span><small>${Tracks.phases[Tracks.phase(p)]}</small></button>`).join('');
+    const distribution = rows.map(r => `<details class="axis ${r.key}">
+      <summary><b>${r.name}</b><span class="meter"><i style="width:${100*r.recent.length/(total || 1)}%"></i></span>
+      <strong>${r.recent.length}</strong><small>이전 ${r.previous}</small></summary>
+      <div class="axis-list">${projects([...r.recent,...r.all.filter(p => !r.recent.includes(p))]) || '등록된 프로젝트가 없습니다.'}</div></details>`).join('');
+    const reports = Object.entries(doc.reports || {}).sort(([a],[b]) => b.localeCompare(a));
+    const report = r => Object.entries({trend:'방향',results:'남은 성과',care:'유지 부담',reuse:'다음 연결'}).map(([key,title]) =>
+      `<p><b>${title}</b><span>${esc(r[key])}</span></p>`).join('');
+    const last = reports[0];
+    const history = reports.slice(1).map(([date,r]) => `<details><summary>${date} 분석</summary>${report(r)}</details>`).join('');
+    const buckets = [['운영 중',['run']],['탐색 중',['explore']],['숙성 중',['pause']],['결과 대기',['result']],['재사용할 자산',['asset']]];
+    const groups = buckets.map(([label,keys]) => {
+      const items = doc.projects.filter(p => keys.includes(Tracks.phase(p)) ||
+        (keys.includes('asset') && p.outputs?.some(o => o.done)));
+      return items.length ? `<details><summary>${label} <b>${items.length}</b></summary><div class="axis-list">${projects(items)}</div></details>` : '';
+    }).join('');
+    return `<div class="pair insight">
+      <section class="panel"><h2>활동 방향 <small>최근 30일</small></h2>
+        <div class="axes">${distribution}</div>
+        <small>활동 기록이 있는 프로젝트 ${total}개 · 직전 30일과 비교<br>방향을 펼치면 기록이 없는 항목도 볼 수 있어요.</small>
+      </section>
+      <section class="panel briefing"><h2>주간 분석 <small>${last?.[0] || ''}</small></h2>
+        ${last ? report(last[1]) : '<p>일요일 점검 후 여기에 분석이 표시됩니다.</p>'}
+        ${history ? `<details><summary>지난 분석 보기</summary>${history}</details>` : ''}
+      </section></div>
+      ${groups ? `<section class="panel shelf">${groups}</section>` : ''}`;
+  }
+
   function page(doc, ui) {
     const data = doc.projects;
     const list = select(data, ui.track);
     if (ui.page === 'home') {
       return title('나의 현황판', `<span class="date">${icon('CalendarDays',17)}${dateLabel(ui.now)}</span>`) +
-        `<div class="pair">${Object.keys(names).map(id => landscape(data,id)).join('')}</div>` +
+          directionPanel(doc,ui.now) +
+          `<div class="pair">${Object.keys(names).map(id => landscape(data,id)).join('')}</div>` +
         timeline(data,ui,true) + `<div class="pair lists">${upcoming(data,true)}${history(data,true)}</div>`;
     }
     if (ui.page === 'week') return title('주간 회고', rangeTools(ui.week,7,'week')) + weekly(doc,ui);
@@ -212,7 +245,10 @@ const Views = (() => {
       <div class="fields">
         ${field('프로젝트 이름', 'title', p.title, 'maxlength="70" placeholder="프로젝트 이름" required')}
         <div class="two"><label>트랙<select name="track">${options(names,p.track)}</select></label>
-          <label>상태<select name="status">${options(states,p.status)}</select></label></div>
+          <label>상태<select name="status">${options(Tracks.phases,Tracks.phase(p))}</select></label></div>
+        <label>장기 방향<select name="direction">
+          <option value="">자동 분류 · ${Tracks.directions[Tracks.direction({...p,direction:undefined})]}</option>
+          ${options(Tracks.directions,p.direction)}</select></label>
         <label>먼저 끝낼 프로젝트<select name="after">
           <option value="">연결 안 함</option>${options(Object.fromEntries(prior),p.after)}
         </select><small>선택한 일이 끝나면 예정 프로젝트에 ‘시작 가능’이 표시됩니다.</small></label>

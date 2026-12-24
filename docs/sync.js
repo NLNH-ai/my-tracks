@@ -28,7 +28,11 @@ function mergeBoard(base, local, remote) {
   const ids = new Set(remote.projects.map(p => p.id));
   const list = [...local.projects.filter(p => !ids.has(p.id)), ...remote.projects]
     .filter(p => records.has(p.id)).map(p => records.get(p.id));
-  return { type: base.type, projects: list, weeks: Object.fromEntries(reviews) };
+  const reports = d => new Map(Object.entries(d.reports || {}));
+  const history = merge(reports(base),reports(local),reports(remote));
+  if (!history) return null;
+  return { ...remote, projects: list, weeks: Object.fromEntries(reviews),
+    ...(history.size ? {reports:Object.fromEntries(history)} : {}) };
 }
 
 async function boardRequest(since, update) {

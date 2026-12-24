@@ -258,8 +258,10 @@
       done: row.querySelector('[type=checkbox]').checked
     })).filter(s => s.text);
     const p = {
+      ...old, direction: values.direction || undefined,
+      phase: Tracks.lane(values.status) === values.status ? undefined : values.status,
       id: old?.id || crypto.randomUUID(), track: values.track, category: values.category, title,
-      status: values.status, start: values.start, end: values.end,
+      status: Tracks.lane(values.status), start: values.start, end: values.end,
       focus: values.focus.trim() || title.slice(0,40), tentative: !!values.tentative,
       events: old?.events || [], notes: values.notes.trim(), url, steps: rows('#steps .step'),
       after: values.after || undefined, outputs: rows('#outputs .step')
@@ -431,7 +433,7 @@
     const p = find(dragId);
     if (!p || !status) return;
     e.preventDefault();
-    if (p.status !== status) update({ ...p, status });
+    if (p.status !== status) update({ ...p, status, phase:undefined });
   });
   document.addEventListener('dragend', () => {
     dragId = null;

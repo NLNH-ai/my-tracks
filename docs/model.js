@@ -2,6 +2,25 @@
 
 const Tracks = (() => {
   const names = { online: '온라인 속 나', life: '현실 속 나' };
+  const directions = { money:'경제적 독립', career:'커리어 성장', creative:'창작', life:'현실 경험', study:'지적 성장' };
+  const phases = { active:'진행 중', run:'운영 중', explore:'탐색 중', pause:'숙성 중', wait:'확인 대기', result:'결과 대기', asset:'자산화', end:'종료', done:'완료', plan:'예정' };
+  function direction(p) {
+    return p.direction || p.inferred || ({
+      '취미':'life','생활':'life','영상 제작':'creative','콘텐츠':'creative','학업':'study',
+      '자기계발':'study','기획':'money','대외활동':'creative'
+    })[p.category] || 'career';
+  }
+  const phase = p => p.phase || p.status;
+  const lane = key => ({run:'active',explore:'active',pause:'plan',result:'wait',asset:'done',end:'done'})[key] || key;
+  function overview(items, now) {
+    const span = (start,end) => items.filter(p => p.events.some(e => e.date >= start && e.date <= end));
+    const recent = span(add(now,-29),now);
+    const earlier = span(add(now,-59),add(now,-30));
+    return Object.entries(directions).map(([key,name]) => {
+      const matches = p => direction(p) === key;
+      return {key,name,all:items.filter(matches),recent:recent.filter(matches),previous:earlier.filter(matches).length};
+    });
+  }
   const states = { plan: '예정', active: '진행 중', wait: '확인 대기', done: '완료' };
   const groups = {
     '웹 개발': 'CodeXml', 'AI 서비스': 'Sparkles', '영상 제작': 'Clapperboard',
@@ -43,6 +62,8 @@ const Tracks = (() => {
       keys(groups).includes(p.category) && nonempty(p.title, 70) && nonempty(p.focus, 40) &&
       validDate(p.start) && validDate(p.end) && p.start <= p.end && typeof p.tentative === 'boolean' &&
       validURL(p.url) && isText(p.notes, 6000) &&
+      [p.direction,p.inferred].every(k => k === undefined || keys(directions).includes(k)) &&
+      (p.phase === undefined || keys(phases).includes(p.phase)) &&
       (p.after === undefined || (isText(p.after,50) && /^[\w-]*$/.test(p.after))) &&
       (p.outputs === undefined || (Array.isArray(p.outputs) && p.outputs.length <= 40 &&
         p.outputs.every(s => s && nonempty(s.text,150) && typeof s.done === 'boolean'))) &&
@@ -56,6 +77,9 @@ const Tracks = (() => {
         !Array.isArray(doc.projects) || doc.projects.length > 500 ||
         !doc.projects.every(validProject) ||
         new Set(doc.projects.map(p => p.id)).size !== doc.projects.length ||
+        (doc.reports !== undefined && (!doc.reports || typeof doc.reports !== 'object' || Array.isArray(doc.reports) ||
+          !Object.entries(doc.reports).every(([date,r]) => validDate(date) && r &&
+            ['trend','results','care','reuse'].every(k => nonempty(r[k],800))))) ||
         !doc.weeks || typeof doc.weeks !== 'object' || Array.isArray(doc.weeks) ||
         !Object.entries(doc.weeks).every(([d, w]) => validDate(d) && d === monday(d) &&
           w && ['online', 'life', 'next'].every(k => isText(w[k], 6000)))) {
@@ -80,8 +104,6 @@ const Tracks = (() => {
     if (next.status !== 'active' || (old?.status === 'active' && old.after === next.after)) return '';
     if (next.after && !projects.some(p => p.id === next.after && p.status === 'done'))
       return '먼저 연결한 프로젝트를 완료하세요. 지금은 예정으로 저장할 수 있습니다.';
-    if (!next.after && (!old || old.status === 'plan') && projects.some(p => p.status === 'active'))
-      return '상세 화면에서 먼저 마친 프로젝트를 선택하거나 예정으로 저장하세요.';
     return '';
   }
   function activity(projects) {
@@ -123,6 +145,7 @@ const Tracks = (() => {
     return validate({ ...current, projects: [...current.projects, ...extras] });
   }
   return { names, states, groups, today, add, days, monday, md, dateLabel, validURL,
+    directions, phases, direction, phase, lane, overview,
     validate, select, activity, change, windowBar, suggestedStart, importData, orderError };
 })();
 if (typeof module !== 'undefined') module.exports = Tracks;
