@@ -208,6 +208,8 @@
 
   async function update(next, log = '') {
     const old = find(next.id);
+    const issue = Tracks.orderError(doc.projects,old,next);
+    if (issue) return toast(issue);
     const record = change(old, next, today(), log);
     const projects = old ? doc.projects.map(p => p === old ? record : p) : [record, ...doc.projects];
     const previous = { ...ui };
@@ -238,7 +240,7 @@
     const track = ui.track === 'life' ? 'life' : 'online';
     return {
       id: '', track, category: track === 'life' ? '자기계발' : '웹 개발',
-      status: status || 'active', title: '', focus: '', start: today(), end: add(today(),6),
+      status: status || 'plan', title: '', focus: '', start: today(), end: add(today(),6),
       notes: '', url: '', tentative: false, steps: [], events: []
     };
   }
@@ -251,7 +253,7 @@
     if (!title) return toast('프로젝트 이름을 입력해 주세요.');
     if (!validURL(url)) return toast('http 또는 https로 시작하는 공개 링크를 입력해 주세요.');
     if (values.start > values.end) return toast('종료일은 시작일과 같거나 늦어야 합니다.');
-    const steps = [...form.querySelectorAll('.step')].map(row => ({
+    const rows = selector => [...form.querySelectorAll(selector)].map(row => ({
       text: row.querySelector('[type=text]').value.trim(),
       done: row.querySelector('[type=checkbox]').checked
     })).filter(s => s.text);
@@ -259,7 +261,8 @@
       id: old?.id || crypto.randomUUID(), track: values.track, category: values.category, title,
       status: values.status, start: values.start, end: values.end,
       focus: values.focus.trim() || title.slice(0,40), tentative: !!values.tentative,
-      events: old?.events || [], notes: values.notes.trim(), url, steps
+      events: old?.events || [], notes: values.notes.trim(), url, steps: rows('#steps .step'),
+      after: values.after || undefined, outputs: rows('#outputs .step')
     };
     update(p, values.event);
   }
@@ -316,10 +319,11 @@
         narrow.matches ? document.body.classList.contains('open') : !document.body.classList.contains('folded'));
       if (document.body.classList.contains('open')) $('#side button').focus();
     },
-    add: id => show(Views.editor(newItem(id))),
-    edit: id => show(Views.editor(find(id))),
+    add: id => show(Views.editor(newItem(id),doc.projects)),
+    edit: id => show(Views.editor(find(id),doc.projects)),
     close: () => close(),
     delete(id) {
+      if (doc.projects.some(p => p.after === id)) return toast('후속 프로젝트의 시작 순서에서 이 연결을 먼저 해제하세요.');
       if (!confirm('이 프로젝트와 해당 활동 기록을 삭제할까요?')) return;
       write({ ...doc, projects: doc.projects.filter(p => p.id !== id) }, '프로젝트를 삭제했습니다.');
     },
@@ -333,6 +337,11 @@
       if ($('#steps').children.length >= 40) return toast('할 일은 40개까지 추가할 수 있습니다.');
       $('#steps').insertAdjacentHTML('beforeend', Views.step());
       $('#steps .step:last-child [type=text]').focus();
+    },
+    output() {
+      if ($('#outputs').children.length >= 40) return toast('성과는 40개까지 추가할 수 있습니다.');
+      $('#outputs').insertAdjacentHTML('beforeend', Views.step({},true));
+      $('#outputs .step:last-child [type=text]').focus();
     },
     'remove-step'(id, el) { el.closest('.step').remove(); editDirty = true; },
     search: () => show(Views.search(doc.projects)),

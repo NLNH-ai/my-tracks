@@ -43,6 +43,9 @@ const Tracks = (() => {
       keys(groups).includes(p.category) && nonempty(p.title, 70) && nonempty(p.focus, 40) &&
       validDate(p.start) && validDate(p.end) && p.start <= p.end && typeof p.tentative === 'boolean' &&
       validURL(p.url) && isText(p.notes, 6000) &&
+      (p.after === undefined || (isText(p.after,50) && /^[\w-]*$/.test(p.after))) &&
+      (p.outputs === undefined || (Array.isArray(p.outputs) && p.outputs.length <= 40 &&
+        p.outputs.every(s => s && nonempty(s.text,150) && typeof s.done === 'boolean'))) &&
       Array.isArray(p.steps) && p.steps.length <= 40 &&
       p.steps.every(s => s && nonempty(s.text, 150) && typeof s.done === 'boolean') &&
       Array.isArray(p.events) && p.events.length <= 500 &&
@@ -63,8 +66,23 @@ const Tracks = (() => {
   function select(projects, track = 'all', term = '') {
     const q = term.trim().toLocaleLowerCase();
     return projects.filter(p => (track === 'all' || p.track === track) &&
-      (!q || [p.title, p.focus, p.category, p.notes, ...p.steps.map(s => s.text), ...p.events.map(e => e.text)]
+      (!q || [p.title, p.focus, p.category, p.notes, ...(p.outputs || []).map(s => s.text), ...p.steps.map(s => s.text), ...p.events.map(e => e.text)]
         .join(' ').toLocaleLowerCase().includes(q)));
+  }
+  function orderError(projects, old, next) {
+    const seen = new Set([next.id]);
+    let key = next.after;
+    while (key) {
+      if (seen.has(key)) return '시작 순서가 서로 겹칩니다. 다른 프로젝트를 선택하세요.';
+      seen.add(key);
+      key = projects.find(p => p.id === key)?.after;
+    }
+    if (next.status !== 'active' || (old?.status === 'active' && old.after === next.after)) return '';
+    if (next.after && !projects.some(p => p.id === next.after && p.status === 'done'))
+      return '먼저 연결한 프로젝트를 완료하세요. 지금은 예정으로 저장할 수 있습니다.';
+    if (!next.after && (!old || old.status === 'plan') && projects.some(p => p.status === 'active'))
+      return '상세 화면에서 먼저 마친 프로젝트를 선택하거나 예정으로 저장하세요.';
+    return '';
   }
   function activity(projects) {
     return projects.flatMap(project => project.events.map(e => ({ ...e, project })))
@@ -105,6 +123,6 @@ const Tracks = (() => {
     return validate({ ...current, projects: [...current.projects, ...extras] });
   }
   return { names, states, groups, today, add, days, monday, md, dateLabel, validURL,
-    validate, select, activity, change, windowBar, suggestedStart, importData };
+    validate, select, activity, change, windowBar, suggestedStart, importData, orderError };
 })();
 if (typeof module !== 'undefined') module.exports = Tracks;

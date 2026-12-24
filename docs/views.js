@@ -65,7 +65,17 @@ const Views = (() => {
       <strong title="${start} ~ ${end}">${label}</strong>${tool(mode + '-next','다음 기간','ChevronRight','',17)}</div>`;
   }
 
-  function timeline(list, ui, compact) {
+  function links(p, projects) {
+    const before = projects.find(item => item.id === p.after);
+    const parts = [];
+    if (p.after && p.status !== 'done') {
+      const ready = before?.status === 'done' && p.status === 'plan';
+      parts.push(before ? (ready ? '시작 가능 · ' : '') + before.title + (before.status === 'done' ? ' 완료' : ' 완료 후') : '연결 확인 필요');
+    }
+    if (p.outputs?.length) parts.unshift('성과 ' + p.outputs.filter(o => o.done).length + '/' + p.outputs.length);
+    return esc(parts.join(' · '));
+  }
+  function timeline(list, ui, compact, projects = list) {
     const { start, now } = ui;
     const length = 28;
     const pct = (days(start, now) + .5) * 100 / length;
@@ -80,9 +90,10 @@ const Views = (() => {
     const body = rows.map(p => {
       const { left, width } = windowBar(start, length, p);
       const label = esc(p.focus);
+      const detail = links(p,projects) || label;
       const hint = `${esc(p.title)} · ${md(p.start)} ~ ${md(p.end)} · ${p.tentative ? '제안 일정' : states[p.status]} · ${label}`;
       return `<button class="lane ${p.track}" data-act="edit" data-id="${p.id}" title="${hint}" aria-label="${hint}">
-        <span class="lane-name">${category(p)}<span class="lane-text"><b>${esc(p.title)}</b><small>${label}</small></span></span>
+        <span class="lane-name">${category(p)}<span class="lane-text"><b>${esc(p.title)}</b><small>${detail}</small></span></span>
         <span class="rail"><time>${md(p.start)} – ${md(p.end)}</time><span class="strip ${p.tentative ? 'forecast' : 'actual'} ${p.status}" style="left:${left}%;width:${width}%">
           <span class="${width < 24 ? (left > 48 ? 'before' : 'after') : ''}">${label}</span></span></span>
       </button>`;
@@ -129,24 +140,26 @@ const Views = (() => {
       ${rows || empty('저장된 활동이 없습니다.')}</section>`;
   }
 
-  function card(p) {
+  function card(p, projects) {
+    const detail = links(p,projects);
     const done = p.steps.filter(s => s.done).length;
     const next = p.steps.find(s => !s.done);
     return `<article class="card ${p.track}" draggable="true" data-project="${p.id}">
       <button data-act="edit" data-id="${p.id}">
         <small><span class="dot"></span>${names[p.track]}<span>${p.category}</span></small>
         <strong>${esc(p.title)}</strong><span class="summary">${esc(p.status !== 'done' && next ? next.text : p.focus)}</span>
+        ${detail ? `<small>${detail}</small>` : ''}
         <span class="meta">${icon('CalendarDays',14)}${p.tentative ? '제안 ' : ''}${md(p.start)} – ${md(p.end)}
           ${p.steps.length ? `<span>${icon('ListTodo',15)}${done}/${p.steps.length}</span>` : ''}</span>
       </button></article>`;
   }
 
-  function board(list) {
+  function board(list, projects) {
     const lanes = Object.entries(states).map(([status,label]) => {
       const rows = list.filter(p => p.status === status);
       return `<section class="column" data-drop="${status}">
         <h2><span class="pill ${status}"><i></i>${label}</span><em>${rows.length}</em>${tool('add', label + ' 프로젝트 추가', 'Plus', status, 17)}</h2>
-        ${rows.map(card).join('') || `<button class="new-card" data-act="add" data-id="${status}">${icon('Plus',16)}추가</button>`}</section>`;
+        ${rows.map(p => card(p,projects)).join('') || `<button class="new-card" data-act="add" data-id="${status}">${icon('Plus',16)}추가</button>`}</section>`;
     }).join('');
     return `<div class="columns">${lanes}</div>`;
   }
@@ -177,19 +190,22 @@ const Views = (() => {
     }
     if (ui.page === 'week') return title('주간 회고', rangeTools(ui.week,7,'week')) + weekly(doc,ui);
     const heading = title(pages[ui.page][0], trackSelect(ui.track));
-    if (ui.page === 'road') return heading + timeline(list,ui,false) + upcoming(list,false);
+    if (ui.page === 'road') return heading + timeline(list,ui,false,data) + upcoming(list,false);
     if (ui.page === 'log') return heading + history(list,false);
-    return heading + board(list);
+    return heading + board(list,data);
   }
 
   const dialog = (caption, contents) => `<div class="dialog-head"><h2 id="dialogTitle">${caption}</h2>${tool('close','닫기','X', '', 21)}</div>${contents}`;
   const field = (label, name, value, extra = '') => `<label>${label}<input name="${name}" value="${esc(value)}" ${extra}></label>`;
-  function step(s = {}) {
+  function step(s = {}, output = false) {
+    const name = output ? '성과' : '할 일';
     return `<div class="step"><input type="checkbox" aria-label="완료" ${s.done ? 'checked' : ''}>
-      <input type="text" aria-label="할 일" maxlength="150" placeholder="할 일을 입력하세요" value="${esc(s.text)}">
-      ${tool('remove-step','할 일 삭제','X','',16)}</div>`;
+      <input type="text" aria-label="${name}" maxlength="150" placeholder="${output ? '예) 포트폴리오 사례, 시연 영상' : '할 일을 입력하세요'}" value="${esc(s.text)}">
+      ${tool('remove-step',name + ' 삭제','X','',16)}</div>`;
   }
-  function editor(p) {
+  function editor(p, projects) {
+    const prior = projects.filter(item => item.id !== p.id).map(item =>
+      [item.id, states[item.status] + ' · ' + item.title]);
     const link = p.url ? `<a class="out" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">관련 링크 열기 ${icon('ExternalLink',14)}</a>` : '';
     const log = p.events.map(e => `<p><time>${e.date}</time>${esc(e.text)}</p>`).join('');
     return dialog(p.id ? '프로젝트 상세' : '프로젝트 추가', `<form id="editor" data-id="${p.id}">
@@ -197,13 +213,18 @@ const Views = (() => {
         ${field('프로젝트 이름', 'title', p.title, 'maxlength="70" placeholder="프로젝트 이름" required')}
         <div class="two"><label>트랙<select name="track">${options(names,p.track)}</select></label>
           <label>상태<select name="status">${options(states,p.status)}</select></label></div>
+        <label>먼저 끝낼 프로젝트<select name="after">
+          <option value="">연결 안 함</option>${options(Object.fromEntries(prior),p.after)}
+        </select><small>선택한 일이 끝나면 예정 프로젝트에 ‘시작 가능’이 표시됩니다.</small></label>
         <div class="two"><label>분야<select name="category">${options(Object.fromEntries(Object.keys(groups).map(k => [k,k])),p.category)}</select></label>
           ${field('로드맵에 표시할 작업', 'focus', p.focus, 'maxlength="40" placeholder="비워 두면 프로젝트 이름 표시"')}</div>
         <div class="two">${field('시작일', 'start',p.start,'type="date" min="1900-01-01" max="2199-12-31" required')}
           ${field('종료일', 'end',p.end,'type="date" min="1900-01-01" max="2199-12-31" required')}</div>
         <label class="check"><input type="checkbox" name="tentative" ${p.tentative ? 'checked' : ''}>제안 일정으로 표시</label>
         <div><div class="sub-head">할 일 ${button('step','할 일 추가','Plus','more','',15)}</div>
-          <div id="steps">${(p.steps.length ? p.steps : [{}]).map(step).join('')}</div></div>
+          <div id="steps">${(p.steps.length ? p.steps : [{}]).map(s => step(s)).join('')}</div></div>
+        <div><div class="sub-head">프로젝트 성과 ${button('output','성과 추가','Plus','more','',15)}</div>
+          <div id="outputs">${(p.outputs?.length ? p.outputs : [{}]).map(s => step(s,true)).join('')}</div></div>
         <label>메모<textarea name="notes" rows="3" maxlength="6000" placeholder="참고할 내용이나 결정 사항">${esc(p.notes)}</textarea></label>
         <div>${field('관련 링크', 'url',p.url,'type="url" maxlength="1000" placeholder="https://"')}${link}</div>
         ${field('오늘의 활동 기록', 'event','', 'maxlength="400" placeholder="저장하면 활동 기록에도 남습니다"')}
