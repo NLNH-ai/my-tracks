@@ -234,5 +234,5 @@ const PersonalLock = (() => {
     start(message);
     return { destroy };
   }
-  return { mount };
+  return { mount, pinStatus:()=>request('GET'), verifyPin:proof=>request('POST',proof) };
 })();

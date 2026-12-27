@@ -1,0 +1,17 @@
+#lock-now{display:flex;align-items:center;gap:7px;border:1px solid #dbe4f0;border-radius:25px;padding:9px 16px;background:#f5f8fc;white-space:nowrap;font-size:15px;font-weight:650}
+#lock-now:before{content:"";width:15px;height:17px;background:currentColor;clip-path:polygon(20% 43%,20% 29%,24% 16%,34% 6%,50% 1%,66% 6%,76% 16%,80% 29%,80% 43%,68% 43%,68% 29%,62% 17%,50% 13%,38% 17%,32% 29%,32% 43%,97% 43%,97% 98%,3% 98%,3% 43%)}
+#lock-now:hover{color:#174dbe}
+.stage .load-status{position:absolute;top:48%;left:50%;transform:translate(-50%,-50%);padding:12px 22px;border-radius:25px;background:#12213ee6;color:white;font-size:15px;white-space:nowrap}
+.stage .load-status:disabled{cursor:progress}
+dialog.demo-panel[open]{position:fixed;inset:0;display:flex;flex-direction:column;align-items:stretch;width:100%;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0}
+.demo-panel button{font-weight:bold;align-self:flex-start;margin:10px 20px;padding:9px 17px;color:#20579e;background:#eef5ff;border-radius:20px}
+.demo-panel iframe{width:100%;height:0;flex:1;border:none}
+.demo-panel p{margin:auto}
+@media(max-width:640px){
+  .bar{gap:10px}
+  .bar nav{gap:12px}
+  .bar nav a:not(:first-child){display:none}
+  .bar nav a{font-size:14px}
+  .bar #lock-now{padding:9px 12px;font-size:14px}
+}
+@media(max-width:360px){.bar nav{display:none}}

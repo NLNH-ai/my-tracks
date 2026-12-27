@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; frame-src 'self'; img-src 'self'; font-src 'self'; style-src 'self'; connect-src 'self' https://my-tracks-kj.nlnh123.chatgpt.site; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#f6f8fc">
+  <title>개인 작업실 · KJ Studio</title>
+  <link rel="icon" href="../assets/mark.svg">
+  <link rel="preload" as="font" href="../assets/PretendardVariable.woff2" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../pinpad.css?v=3">
+  <link rel="stylesheet" href="./gate.css">
+  <script src="../vault.js?v=3" defer></script>
+  <script src="../personal-lock.js?v=7" defer></script>
+  <script src="../pinpad.js?v=3" defer></script>
+  <script src="./gate.js" defer></script>
+</head>
+<body>
+  <main id="gate">
+    <section class="lock" aria-labelledby="title">
+      <div class="brand">
+        <svg aria-hidden="true" width="30" height="30" viewBox="0 0 30 30">
+          <rect width="30" height="30" rx="9" fill="currentColor" stroke="none"/>
+          <g stroke="white">
+            <rect x="8.5" y="13" width="13" height="10.5" rx="2.5"/>
+            <path d="M11 12.5V10a4 4 0 1 1 8 0v2.5M15 17.5v1.8"/>
+          </g>
+        </svg>
+        KJ Studio
+      </div>
+      <div class="intro">
+        <h1 id="title">개인 작업실 열기</h1>
+        <p>현황판과 같은 6자리 PIN을 입력하세요.</p>
+        <p id="status" role="status" aria-live="polite" aria-atomic="true"></p>
+        <noscript>작업실을 열려면 자바스크립트를 켜 주세요.</noscript>
+        <button type="button" id="retry" hidden>다시 시도</button>
+      </div>
+      <div id="pad"></div>
+      <a href="../">
+        <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24">
+          <path d="M20 12H4m7-7-7 7 7 7"/>
+        </svg>
+        현황판으로 돌아가기
+      </a>
+    </section>
+  </main>
+  <div id="viewer" hidden></div>
+</body>
+</html>

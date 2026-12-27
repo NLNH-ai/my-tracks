@@ -6,6 +6,16 @@ const Views = require('node:vm').runInNewContext(fs.readFileSync(__dirname+'/../
 const a = {id:'a',track:'online',category:'웹 개발',title:'A <site>',status:'active',start:'2026-12-23',end:'2026-12-27',focus:'테스트',tentative:false,events:[],notes:'',url:'',steps:[]};
 const b = {...a,id:'b',track:'life',title:'B',status:'plan',after:'a',outputs:[{text:'영상',done:true},{text:'소개글',done:false}]};
 const doc = {type:'my-tracks-v1',projects:[a,b],weeks:{}};
+test('sidebar opens the private studio in the same tab without parameters',()=>{
+  for (const page of Object.keys(Views.pages)) {
+    const html = Views.side(doc.projects,{page,track:'all',hasPin:true});
+    const links = html.match(/<a\b[^>]*>.*?개인 작업실<\/a>/g);
+    assert.equal(links?.length,1);
+    assert.match(links[0],/href="\.\/studio\/"/);
+    assert.match(links[0],/title="같은 PIN으로 열기"/);
+    assert.doesNotMatch(links[0],/target=/);
+  }
+});
 test('rolling comparison deduplicates, ignores future events and respects overrides',()=>{
   const events = ['2026-12-23','2026-12-23','2026-11-24'].map(date=>({date,text:'record'}));
   const items = [{...a,inferred:'career',direction:'money',events},{...b,events:[{date:'2027-01-01'}]}];

@@ -33,7 +33,8 @@ const Views = (() => {
         <span class="dot"></span>${name}<small>${select(projects,id).length}</small></button>`).join('');
     return `<div class="brand"><button data-act="page" data-id="home"><img src="./assets/mark.svg" width="33" height="33" alt="">My Tracks</button>
         ${tool('sidebar','메뉴 닫기','X')}</div>
-      <nav>${menu}</nav><div class="tracks"><h2>내 트랙</h2>${shortcuts}</div>
+      <nav>${menu}<a href="./studio/" title="같은 PIN으로 열기">${icon('Images',20)}개인 작업실</a></nav>
+      <div class="tracks"><h2>내 트랙</h2>${shortcuts}</div>
       <div class="side-end">${button('backup','백업 및 복원','Database','', '',19)}
         ${button('pin',hasPin ? 'PIN 변경' : 'PIN 설정','Settings2')}
         ${button('lock','지금 잠그기','LockKeyhole')}

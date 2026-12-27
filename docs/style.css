@@ -65,8 +65,8 @@ em{font-style:normal;font-weight:640;font-size:13px;line-height:21px;background:
 .brand{padding:25px 8px 34px;justify-content:space-between}
 .brand button:first-child{font-weight:810;font-size:23px;letter-spacing:-.058em;color:#14203c;gap:9px}
 .brand .tool,.shade{display:none}
-#side :is(nav,.tracks,.side-end)>button{width:100%;justify-content:flex-start;gap:13px;padding:0 15px;height:45px;font-weight:565;border-radius:11px;color:#42526b;margin-bottom:4px}
-#side :is(nav,.tracks,.side-end)>button:hover{color:var(--blue-dark);background:#f6f8fc}
+#side :is(nav,.tracks,.side-end)>:is(button,a){display:inline-flex;align-items:center;width:100%;justify-content:flex-start;gap:13px;padding:0 15px;height:45px;font-weight:565;border-radius:11px;color:#42526b;margin-bottom:4px}
+#side :is(nav,.tracks,.side-end)>:is(button,a):hover{color:var(--blue-dark);background:#f6f8fc}
 #side nav [aria-current="page"]{color:var(--blue);background:#eaf0ff;font-weight:710}
 #side .tracks{margin:20px 3px 24px;border-top:1px solid #e8ecf3;padding-top:21px}
 .tracks h2{font-size:13px;color:#74839a;padding:0 11px 11px;font-weight:590}
