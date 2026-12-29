@@ -48,6 +48,11 @@ test('roadmap estimates never become deadlines, completed and paused projects st
   assert.deepEqual(a.planned,[future]);
   assert.equal(a.today.length+a.next.length+a.week.length+a.past.length,0);
 });
+test('follow-ups stay in sight ahead of batched results and below hard deadlines',()=>{
+  const steps=[step(now,'result','09:00'),step(now,'check'),step(now),step(now,'event','11:00')];
+  const a=Tracks.agenda(doc(steps).projects,now,'13:00');
+  assert.deepEqual(a.today.map(r=>r.s.kind),['due','check','result','event']);
+});
 test('agenda escapes content, shows all urgent deadlines and only defers checks',()=>{
   const data=doc([step(now,'check'),step(now,'result'),step(now,'event'),...Array(5).fill(step(now))]);
   const panel=Views.page(data,{now,time:'12:00',page:'home',track:'all'}).split('</footer>')[0];

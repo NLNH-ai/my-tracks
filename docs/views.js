@@ -206,7 +206,7 @@ const Views = (() => {
       <b>${esc(p.title)}</b><span>${esc(p.steps.find(s=>!s.done)?.text||p.focus)}</span></button>`;
     const column=(key,label,range,extra='')=>{
       const list=a[key];
-      const limit=Math.max(4,list.filter(due).length);
+      const limit=Math.max(key==='today'?5:4,list.filter(due).length);
       return `<section class="agenda-column">
         <h3>${label} <em>${list.length}</em><small>${range}</small></h3>
         ${list.length?list.slice(0,limit).map(row).join(''):'<p>남은 일정이 없습니다.</p>'}
@@ -219,7 +219,7 @@ const Views = (() => {
       ${fold('past',expired?`마감 경과 ${expired}건 포함 · 지난 일정`:'지난 일정 확인',a.past,row,!!expired)}
       <div class="agenda-grid">
         ${column('today','오늘',md(now))}
-        ${column('week','이번 주',now===a.sunday?'오늘까지':md(add(now,1))+' – '+md(a.sunday),fold('progress','일정 외 진행·예정',a.progress,project))}
+        ${column('week','이번 주',now===a.sunday?'오늘까지':md(add(now,1))+' – '+md(a.sunday),fold('progress','이번 주 진행·예정 프로젝트',a.progress,project))}
         ${column('next','다음 주',md(add(a.sunday,1))+' – '+md(a.until),fold('planned','시작 예정',a.planned,project))}
       </div>
       ${fold('finished','완료한 일정',a.finished,row)}

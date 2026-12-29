@@ -118,7 +118,8 @@ const Tracks = (() => {
     }
     const byDate=(a,b)=>a.s.date.localeCompare(b.s.date) ||
       (a.s.time||'24:00').localeCompare(b.s.time||'24:00') || a.p.title.localeCompare(b.p.title,'ko');
-    const byDeadline=(a,b)=>Number(b.s.kind==='due')-Number(a.s.kind==='due') || byDate(a,b);
+    const priority={due:0,check:1,event:2,result:2};
+    const byDeadline=(a,b)=>priority[a.s.kind]-priority[b.s.kind] || byDate(a,b);
     for(const key of ['today','week','next']) rows[key].sort(byDeadline);
     rows.past.sort((a,b)=>Number(b.s.kind==='due')-Number(a.s.kind==='due') || byDate(b,a));
     rows.finished.sort((a,b)=>byDate(b,a));
