@@ -125,7 +125,7 @@
         document.body.classList.remove('locked');
         state = '동기화됨';
         const entry=location.hash.match(/^#opportunity(?:\/(platform|research|other))?$/);
-        navigate(entry?'opportunity':'home','all',entry?.[1]);
+        navigate(entry?'opportunity':location.hash==='#gains'?'gains':'home','all',entry?.[1]);
       }
     });
   }
@@ -242,8 +242,8 @@
     ui.page = page;
     ui.group = 'all';
     ui.area = area;
-    if (page==='opportunity'||location.hash.startsWith('#opportunity')) {
-      const hash=page==='opportunity'?'#opportunity'+(area==='all'?'':'/'+area):'';
+    if (page==='opportunity'||page==='gains'||location.hash.startsWith('#opportunity')||location.hash==='#gains') {
+      const hash=page==='opportunity'?'#opportunity'+(area==='all'?'':'/'+area):page==='gains'?'#gains':'';
       history.replaceState(null,'',location.pathname+location.search+hash);
     }
     ui.track = track;

@@ -328,6 +328,28 @@ const Views = (() => {
       filters(Tracks.areas,all,area,Tracks.area,'area')+
       filters(Tracks.stages,items,group,Tracks.stage)}${rows||empty('해당 단계의 기회가 없습니다.')}</section>`;
   }
+  function experiences(list,now) {
+    const items=list.flatMap(p=>p.experiences||[]).filter(x=>x.date<=now)
+      .sort((a,b)=>b.date.localeCompare(a.date));
+    if (!items.length) return '';
+    const counts=Object.entries(Tracks.experienceTypes).map(([key,label])=>{
+      const n=items.filter(x=>x.type===key).length;
+      return n?`<span>${label} <b>${n}</b></span>`:'';
+    }).join('');
+    const rows=items.map(x=>{
+      const received=x.receipt==='received' && (!x.paidDate||x.paidDate<=now);
+      const state=received?'received':x.receipt==='received'?'pending':x.receipt;
+      const detail=received?(x.amount?`${x.kind==='income'?'현금':'혜택'} ${amount(x.amount,'원')}`:'금액 미확인')
+        :state==='pending'?esc(x.reward||''):'';
+      return `<li><time datetime="${x.date}">${x.date.replaceAll('-','.')}${x.confirmedOn?' 확인':''}</time>
+        <span>${Tracks.experienceTypes[x.type]}</span><b>${esc(x.title)}</b>
+        <div><span class="${state}">${Tracks.receipts[state]}</span> ${detail}</div></li>`;
+    });
+    return `<section class="panel experience"><div class="experience-head"><h2>참여 경험 <em>${items.length}건</em></h2>
+      <div>${counts}</div></div><ul>${rows.slice(0,5).join('')}</ul>
+      ${rows.length>5?`<details><summary>이전 경험 ${rows.length-5}건</summary><ul>${rows.slice(5).join('')}</ul></details>`:''}
+      <p>참여는 한 번만 세고, 보상은 받았을 때 더합니다.</p></section>`;
+  }
   function gains(list,now) {
     const all=list.flatMap(p=>metrics(p,now).map(m=>({p,m})));
     const totals=['income','benefit'].map(kind=>{
@@ -338,7 +360,7 @@ const Views = (() => {
     }).join('');
     const ledger=list.filter(p=>p.metrics).map(p=>`<section class="panel work-item">
       <div class="panel-head"><h2>${openItem(p)}</h2>${metricButton(p)}</div>${metrics(p,now).map(metricRow).join('')}</section>`).join('');
-    return `<div class="pair">${totals}</div><p class="work-note">확인된 원화 수령액과 혜택을 따로 집계합니다. 예상 보상과 공고 단가는 제외합니다. 각 지표를 펼치면 출처와 기준일을 볼 수 있습니다.</p>
+    return `${experiences(list,now)}<div class="pair">${totals}</div><p class="work-note">확인된 원화 수령액과 혜택을 따로 집계합니다. 예상 보상과 공고 단가는 제외합니다. 각 지표를 펼치면 출처와 기준일을 볼 수 있습니다.</p>
       <details class="panel metric-picker"><summary>항목별 수치 기록하기</summary>
         <div class="axis-list">${list.map(p=>button('metrics',esc(p.title),null,'',p.id)).join('')}</div></details>
       ${ledger||empty('확인된 수치가 없습니다.')}`;

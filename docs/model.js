@@ -95,6 +95,18 @@ const Tracks = (() => {
       Number.isFinite(+parse(d)) && add(d, 0) === d;
   }
   const metricKinds={count:'누적',level:'현재 수치',income:'실수령',benefit:'받은 혜택'};
+  const experienceTypes={interview:'인터뷰·좌담회',survey:'설문',study:'연구·실험',testing:'테스트',work:'작업'};
+  const receipts={received:'수령 완료',pending:'수령 대기',unknown:'수령 미확인',none:'무보수'};
+  function validExperience(x) {
+    return x && nonempty(x.id,80) && /^[\w-]+$/.test(x.id) && nonempty(x.title,120) &&
+      validDate(x.date) && keys(experienceTypes).includes(x.type) && keys(receipts).includes(x.receipt) &&
+      (x.confirmedOn===undefined || typeof x.confirmedOn==='boolean') &&
+      (x.reward===undefined || isText(x.reward,100)) &&
+      (x.paidDate===undefined || (x.receipt==='received' && validDate(x.paidDate))) &&
+      (x.kind===undefined || ['income','benefit'].includes(x.kind)) &&
+      (x.amount===undefined || (x.receipt==='received' && x.kind!==undefined &&
+        Number.isSafeInteger(x.amount) && x.amount>0));
+  }
   const record=obj=>obj && typeof obj==='object' && !Array.isArray(obj);
   function validMetric(key,m) {
     return /^[a-zA-Z0-9_-]{1,50}$/.test(key) && !Object.hasOwn(Object.prototype,key) && record(m) &&
@@ -158,6 +170,8 @@ const Tracks = (() => {
       [p.workType,p.inferredType].every(k=>k===undefined || keys(workTypes).includes(k)) &&
       [p.stage,p.inferredStage].every(k=>k===undefined || keys(stages).includes(k)) &&
       [p.area,p.inferredArea].every(k=>k===undefined || keys(areas).includes(k)) &&
+      (p.experiences===undefined || (Array.isArray(p.experiences) && p.experiences.every(validExperience) &&
+        new Set(p.experiences.map(x=>x.id)).size===p.experiences.length)) &&
       (p.metrics===undefined || (record(p.metrics) && Object.entries(p.metrics).every(([k,m])=>validMetric(k,m)))) &&
       (p.phase === undefined || keys(phases).includes(p.phase)) &&
       (p.after === undefined || (isText(p.after,50) && /^[\w-]*$/.test(p.after))) &&
@@ -274,7 +288,7 @@ const Tracks = (() => {
   }
   return { names, states, groups, today, add, days, monday, md, dateLabel, validURL,
     directions, phases, direction, phase, lane, overview, clock, dateKinds, agenda,
-    workTypes, workType, stages, stage, areas, area, metricKinds, recordMetric, metricSummary,
+    workTypes, workType, stages, stage, areas, area, metricKinds, recordMetric, metricSummary, experienceTypes, receipts,
     validate, select, activity, change, windowBar, suggestedStart, importData, orderError };
 })();
 if (typeof module !== 'undefined') module.exports = Tracks;

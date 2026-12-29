@@ -65,6 +65,26 @@
 .money-total>strong{display:block;font-size:clamp(23px,3vw,32px);letter-spacing:-.035em;padding:12px 0;color:var(--blue-dark)}
 .money-total+.money-total>strong{color:var(--green)}
 .money-total div b{flex-shrink:0}
+.experience{container-type:inline-size}
+.experience-head,.experience-head>div{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap}
+.experience-head{justify-content:space-between;margin-bottom:14px}
+.experience-head>div,.experience p,.experience li>span,.experience time{color:#566681;font-size:14px}
+.experience-head b{color:var(--ink);margin-left:3px}
+.experience ul{margin:0;padding:0;list-style:none}
+.experience li{display:grid;align-items:baseline;grid-template-columns:138px 100px minmax(0,1fr) fit-content(37%);gap:6px 12px;border-top:1px solid var(--line);padding:14px 0;font-size:15px;overflow-wrap:anywhere;word-break:keep-all}
+.experience li b{font-weight:640}
+.experience time{font-variant-numeric:tabular-nums}
+.experience li div{font-size:14px;color:#425575}
+.experience li div span{font-weight:660;margin-right:5px}
+.experience .received{color:#006c54}
+.experience .pending{color:#97570c}
+.experience summary{cursor:pointer;color:var(--blue-dark);padding:10px 0}
+.experience p{line-height:1.6;margin:0;border-top:1px solid var(--line);padding-top:13px}
+@container (max-width:770px){
+  .experience li{grid-template-columns:auto 1fr}
+  .experience li b,.experience li div{grid-column:1/-1}
+  .experience-head{align-items:baseline}
+}
 .metric-picker .axis-list{grid-template-columns:repeat(auto-fit,minmax(min(232px,100%),1fr));max-height:280px;overflow:auto}
 .metric-picker summary{font-size:15px;color:var(--blue-dark);font-weight:600}
 .chance{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:start;padding:17px 0}
