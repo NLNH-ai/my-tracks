@@ -1,0 +1,18 @@
+.step-hint{display:block;margin:5px 0 10px;color:var(--quiet);font-size:13px;line-height:1.5}
+#steps .step{display:grid;grid-template-columns:17px minmax(0,1fr) auto;row-gap:6px}
+#steps .step+.step{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
+.step-schedule{grid-column:2/-1;display:flex;align-items:center;gap:7px;min-width:0}
+.step-schedule select,.step-schedule input{height:40px;padding:6px;font-size:14px}
+.step-schedule select{width:105px;flex:none;background:#f5f8fd;color:var(--blue);font-weight:570}
+.step-schedule select:has(option[value=""]:checked){color:var(--quiet)}
+.step-when:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:7px;flex:1;min-width:0}
+.step-time{display:flex;align-items:center;gap:2px}
+.step-time .tool{width:30px;height:40px}
+.step-schedule input::-webkit-date-and-time-value{text-align:left}
+@media(max-width:560px){
+  .step-schedule{align-items:flex-start;flex-wrap:wrap}
+  .step-schedule select,.step-schedule input{font-size:16px;height:44px}
+  .step-schedule select{width:109px}
+  .step-when:not([hidden]){grid-template-columns:minmax(0,1fr);min-width:165px}
+  .step-time .tool{height:44px;width:36px}
+}

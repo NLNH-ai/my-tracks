@@ -32,8 +32,14 @@ const Tracks = (() => {
   const isText = (s, max = 100) => typeof s === 'string' && s.length <= max;
   const nonempty = (s, max) => isText(s, max) && !!s.trim();
   const iso = date => date.toISOString().slice(0, 10);
-  function today(d = new Date()) {
-    return iso(new Date(d.getTime() - d.getTimezoneOffset() * 60000));
+  const koreanTime = (d=new Date()) => new Date(+d+9*3600000).toISOString();
+  const today = d => koreanTime(d).slice(0,10);
+  const clock = d => koreanTime(d).slice(11,16);
+  const dateKinds = {due:'마감', check:'확인', result:'발표', event:'일정'};
+  function validSchedule(s) {
+    if (s.date===undefined) return s.kind===undefined && s.time===undefined;
+    return validDate(s.date) && keys(dateKinds).includes(s.kind) &&
+      (s.time===undefined || (isText(s.time,5) && /^([01]\d|2[0-3]):[0-5]\d$/.test(s.time)));
   }
   const parse = d => new Date(d + 'T00:00:00Z');
   const add = (d, n) => iso(new Date(+parse(d) + n * 86400000));
@@ -68,7 +74,7 @@ const Tracks = (() => {
       (p.outputs === undefined || (Array.isArray(p.outputs) && p.outputs.length <= 40 &&
         p.outputs.every(s => s && nonempty(s.text,150) && typeof s.done === 'boolean'))) &&
       Array.isArray(p.steps) && p.steps.length <= 40 &&
-      p.steps.every(s => s && nonempty(s.text, 150) && typeof s.done === 'boolean') &&
+      p.steps.every(s => s && nonempty(s.text, 150) && typeof s.done === 'boolean' && validSchedule(s)) &&
       Array.isArray(p.events) && p.events.length <= 500 &&
       p.events.every(e => e && validDate(e.date) && nonempty(e.text, 500));
   }
@@ -86,6 +92,37 @@ const Tracks = (() => {
       throw Error('My Tracks 형식과 날짜, 링크, 중복 항목을 확인해 주세요.');
     }
     return doc;
+  }
+  // Project spans are roadmap estimates. Only explicit action dates can become deadlines.
+  function agenda(projects, now=today(), time=clock()) {
+    const start=monday(now), sunday=add(start,6), until=add(sunday,7);
+    const rows={today:[], week:[], next:[], past:[], progress:[], planned:[], finished:[]};
+    for (const p of projects) {
+      if (p.status==='done'||phase(p)==='pause') continue;
+      const scheduled=p.steps.some(s=>s.date);
+      p.steps.forEach((s,index)=>{
+        if (!s.date || s.date>until) return;
+        const row={p,s,index};
+        if (s.done) {
+          if (s.date>=start) rows.finished.push(row);
+          return;
+        }
+        const elapsed=s.date<now || (s.date===now&&s.time&&s.time<time&&s.kind==='due');
+        const group=elapsed?'past':s.date===now?'today':s.date<=sunday?'week':'next';
+        rows[group].push(row);
+      });
+      if (scheduled || p.start>until || !['plan','active'].includes(p.status)) continue;
+      const running=p.status==='active' && p.events.some(e=>e.date>=start && e.date<=now);
+      if (p.end<start && !running) continue;
+      (p.start<=sunday?rows.progress:rows.planned).push(p);
+    }
+    const byDate=(a,b)=>a.s.date.localeCompare(b.s.date) ||
+      (a.s.time||'24:00').localeCompare(b.s.time||'24:00') || a.p.title.localeCompare(b.p.title,'ko');
+    const byDeadline=(a,b)=>Number(b.s.kind==='due')-Number(a.s.kind==='due') || byDate(a,b);
+    for(const key of ['today','week','next']) rows[key].sort(byDeadline);
+    rows.past.sort((a,b)=>Number(b.s.kind==='due')-Number(a.s.kind==='due') || byDate(b,a));
+    rows.finished.sort((a,b)=>byDate(b,a));
+    return {...rows,start,sunday,until};
   }
   function select(projects, track = 'all', term = '') {
     const q = term.trim().toLocaleLowerCase();
@@ -145,7 +182,7 @@ const Tracks = (() => {
     return validate({ ...current, projects: [...current.projects, ...extras] });
   }
   return { names, states, groups, today, add, days, monday, md, dateLabel, validURL,
-    directions, phases, direction, phase, lane, overview,
+    directions, phases, direction, phase, lane, overview, clock, dateKinds, agenda,
     validate, select, activity, change, windowBar, suggestedStart, importData, orderError };
 })();
 if (typeof module !== 'undefined') module.exports = Tracks;

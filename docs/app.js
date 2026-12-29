@@ -39,10 +39,15 @@
   }
 
   function render() {
+    const expanded = [...document.querySelectorAll('.agenda details[open]')].map(el=>el.dataset.section);
     ui.now = today();
+    ui.time = Tracks.clock();
     $('#side').innerHTML = Views.side(doc.projects,ui);
     $('#bar').innerHTML = Views.header(ui);
     $('#main').innerHTML = Views.page(doc,ui);
+    for (const el of document.querySelectorAll('.agenda details')) {
+      if (expanded.includes(el.dataset.section)) el.open = true;
+    }
     document.title = Views.pages[ui.page][0] + ' · My Tracks';
     if (ui.page === 'week') weekDirty = false;
     $('#bar [data-act=sidebar]').setAttribute('aria-expanded',
@@ -147,6 +152,11 @@
 
   async function refresh(manual = false) {
     if (!doc || checking || saving || document.hidden) return;
+    if (ui.page==='home' && !modal.open) {
+      const time=Tracks.clock();
+      if (ui.now!==today() || (ui.time!==time && doc.projects.some(p=>p.steps.some(s=>
+        !s.done && s.kind==='due' && s.date===ui.now && s.time>=ui.time && s.time<time)))) render();
+    }
     checking = true;
     if (manual) indicator('동기화 중');
     const before = revision;
@@ -253,18 +263,41 @@
     if (!title) return toast('프로젝트 이름을 입력해 주세요.');
     if (!validURL(url)) return toast('http 또는 https로 시작하는 공개 링크를 입력해 주세요.');
     if (values.start > values.end) return toast('종료일은 시작일과 같거나 늦어야 합니다.');
-    const rows = selector => [...form.querySelectorAll(selector)].map(row => ({
+    const readRow = row => ({
       text: row.querySelector('[type=text]').value.trim(),
       done: row.querySelector('[type=checkbox]').checked
-    })).filter(s => s.text);
+    });
+    const steps = [];
+    for (const row of form.querySelectorAll('#steps .step')) {
+      const step = readRow(row);
+      const text = row.querySelector('[type=text]');
+      const kind = row.querySelector('select').value;
+      const date = row.querySelector('[type=date]');
+      const time = row.querySelector('[type=time]').value;
+      if (!step.text) {
+        if (!text.value && !text.defaultValue && !kind && !date.value && !time && !step.done) continue;
+        text.focus();
+        return toast('할 일을 입력하거나 빈 항목을 삭제해 주세요.');
+      }
+      if (!date.value && (kind || time)) {
+        date.focus();
+        return toast('날짜를 지정하거나 ‘날짜 없음’을 선택해 주세요.');
+      }
+      if (date.value) {
+        step.kind = kind || 'due';
+        step.date = date.value;
+        if (time) step.time = time;
+      }
+      steps.push(step);
+    }
     const p = {
       ...old, direction: values.direction || undefined,
       phase: Tracks.lane(values.status) === values.status ? undefined : values.status,
       id: old?.id || crypto.randomUUID(), track: values.track, category: values.category, title,
       status: Tracks.lane(values.status), start: values.start, end: values.end,
       focus: values.focus.trim() || title.slice(0,40), tentative: !!values.tentative,
-      events: old?.events || [], notes: values.notes.trim(), url, steps: rows('#steps .step'),
-      after: values.after || undefined, outputs: rows('#outputs .step')
+      events: old?.events || [], notes: values.notes.trim(), url, steps,
+      after: values.after || undefined, outputs: [...form.querySelectorAll('#outputs .step')].map(readRow).filter(s => s.text)
     };
     update(p, values.event);
   }
@@ -329,6 +362,18 @@
       if (!confirm('이 프로젝트와 해당 활동 기록을 삭제할까요?')) return;
       write({ ...doc, projects: doc.projects.filter(p => p.id !== id) }, '프로젝트를 삭제했습니다.');
     },
+    tomorrow(id, el) {
+      const p=find(id), index=+el.dataset.index, s=p.steps[index];
+      if (!s || s.done || s.kind!=='check' || s.date>today()) return;
+      const date=add(today(),1);
+      const steps=p.steps.map((entry,i)=>i===index?{...entry,date}:entry);
+      update({...p,steps}, '확인일 변경 · '+date+' · '+s.text);
+    },
+    reopen(id, el) {
+      const p=find(id), index=+el.dataset.index;
+      const steps=p.steps.map((s,i)=>i===index?{...s,done:false}:s);
+      update({...p,steps}, '완료 취소 · '+steps[index].text);
+    },
     tick(id, el) {
       const p = find(id);
       const index = +el.dataset.index;
@@ -346,6 +391,12 @@
       $('#outputs .step:last-child [type=text]').focus();
     },
     'remove-step'(id, el) { el.closest('.step').remove(); editDirty = true; },
+    'clear-time'(id, el) {
+      const time = el.closest('.step-time').querySelector('input');
+      time.value = '';
+      time.focus();
+      editDirty = true;
+    },
     search: () => show(Views.search(doc.projects)),
     backup: () => show(Views.backup(doc)),
     download, upload: () => $('#file').click(),
@@ -392,6 +443,13 @@
     if (event.target.closest('#week-form')) weekDirty = true;
   });
   document.addEventListener('change', e => { if (e.target.id === 'file') readFile(e.target); });
+  document.addEventListener('change', e => {
+    if (!e.target.matches('#steps .step-schedule select')) return;
+    const when = e.target.closest('.step-schedule').querySelector('.step-when');
+    when.hidden = !e.target.value;
+    if (when.hidden) when.querySelectorAll('input').forEach(input => { input.value = ''; });
+    editDirty = true;
+  });
   document.addEventListener('keydown', async e => {
     if (saving || !doc) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {

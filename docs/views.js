@@ -119,7 +119,7 @@ const Views = (() => {
       return `<div class="next-row ${p.track}">
         <button class="tick" data-act="tick" data-id="${p.id}" data-index="${n}" aria-label="${esc(p.steps[n].text)} 완료">${icon('Check',13)}</button>
         <button class="row" data-act="edit" data-id="${p.id}">
-          <span class="row-text"><b>${esc(p.steps[n].text)}</b><small>${esc(p.title)} · ${p.tentative ? '제안 ' : ''}${md(p.end)}</small></span>
+          <span class="row-text"><b>${esc(p.steps[n].text)}</b><small>${esc(p.title)} · ${p.steps[n].date ? Tracks.dateKinds[p.steps[n].kind]+' '+md(p.steps[n].date) : (p.tentative ? '제안 기간 ' : '로드맵 ')+md(p.start)+' – '+md(p.end)}</small></span>
           ${badge(p)}</button></div>`;
     }).join('');
     return `<section class="panel list"><div class="panel-head"><h2>다음 할 일 <em>${items.length}</em></h2>${sectionLink('보드 보기','board')}</div>
@@ -181,6 +181,52 @@ const Views = (() => {
       <div class="actions"><button class="primary" type="submit">${icon('Check')}회고 저장</button></div></section></form>`;
   }
 
+  function agendaPanel(projects, {now,time}) {
+    const a=Tracks.agenda(projects,now,time);
+    const due=row=>row.s.kind==='due';
+    const count=a.today.filter(due).length;
+    const closest=[...a.today,...a.week,...a.next].find(due);
+    const date=s=>md(s.date)+' ('+'월화수목금토일'[days(Tracks.monday(s.date),s.date)]+')'+(s.time?' '+s.time:'');
+    const row=({p,s,index})=>{
+      const attrs=`data-id="${p.id}" data-index="${index}"`;
+      const canMove=!s.done && s.kind==='check' && s.date<=now;
+      const link=p.url?`<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(p.title)} 링크 열기">${icon('ExternalLink',16)}</a>`:'';
+      return `<div class="agenda-row ${s.kind}${s.done?' checked':''}">
+        <button class="mark" data-act="${s.done?'reopen':'tick'}" ${attrs} aria-label="${esc(s.text)} ${s.done?'완료 취소':'완료'}">${icon('Check',15)}</button>
+        <div class="agenda-item"><div class="agenda-meta">
+          <span>${Tracks.dateKinds[s.kind]}</span><time>${date(s)}</time>
+          ${canMove?`<button data-act="tomorrow" ${attrs} aria-label="${esc(p.title)} 내일 다시 확인">내일로</button>`:''}${link}
+        </div>
+        <button class="agenda-task" data-act="edit" data-id="${p.id}"><b>${esc(p.title)}</b>${esc(s.text)}</button></div>
+      </div>`;
+    };
+    const fold=(key,label,list,format,open=false)=>list.length?
+      `<details data-section="${key}"${open?' open':''}><summary>${label} <em>${list.length}</em></summary>${list.map(format).join('')}</details>`:'';
+    const project=p=>`<button class="agenda-project" data-act="edit" data-id="${p.id}">
+      <b>${esc(p.title)}</b><span>${esc(p.steps.find(s=>!s.done)?.text||p.focus)}</span></button>`;
+    const column=(key,label,range,extra='')=>{
+      const list=a[key];
+      const limit=Math.max(4,list.filter(due).length);
+      return `<section class="agenda-column">
+        <h3>${label} <em>${list.length}</em><small>${range}</small></h3>
+        ${list.length?list.slice(0,limit).map(row).join(''):'<p>남은 일정이 없습니다.</p>'}
+        ${fold(key,'일정 더 보기',list.slice(limit),row)}${extra}</section>`;
+    };
+    const expired=a.past.filter(due).length;
+    const nearest=closest?button('edit',`<span>${closest.s.date===now?'가장 빠른 마감':'다음 마감'}</span> ${esc(closest.p.title)} · ${date(closest.s)}`,null,'nearest',closest.p.id):'';
+    return `<section class="panel agenda" aria-label="오늘부터 다음 주까지">
+      <div class="agenda-head"><h2>오늘 마감 <strong class="${count?'urgent':''}">${count}건</strong></h2>${nearest}</div>
+      ${fold('past',expired?`마감 경과 ${expired}건 포함 · 지난 일정`:'지난 일정 확인',a.past,row,!!expired)}
+      <div class="agenda-grid">
+        ${column('today','오늘',md(now))}
+        ${column('week','이번 주',now===a.sunday?'오늘까지':md(add(now,1))+' – '+md(a.sunday),fold('progress','일정 외 진행·예정',a.progress,project))}
+        ${column('next','다음 주',md(add(a.sunday,1))+' – '+md(a.until),fold('planned','시작 예정',a.planned,project))}
+      </div>
+      ${fold('finished','완료한 일정',a.finished,row)}
+      <footer>한국 시간 기준 · 확인은 다시 살펴볼 날입니다. 프로젝트를 누르면 날짜와 시간을 바꿀 수 있어요.</footer>
+    </section>`;
+  }
+
   function directionPanel(doc, now) {
     const rows = Tracks.overview(doc.projects,now);
     const total = rows.reduce((n,r) => n + r.recent.length,0);
@@ -218,9 +264,9 @@ const Views = (() => {
     const list = select(data, ui.track);
     if (ui.page === 'home') {
       return title('나의 현황판', `<span class="date">${icon('CalendarDays',17)}${dateLabel(ui.now)}</span>`) +
-          directionPanel(doc,ui.now) +
+          agendaPanel(data,ui) + directionPanel(doc,ui.now) +
           `<div class="pair">${Object.keys(names).map(id => landscape(data,id)).join('')}</div>` +
-        timeline(data,ui,true) + `<div class="pair lists">${upcoming(data,true)}${history(data,true)}</div>`;
+        history(data,true);
     }
     if (ui.page === 'week') return title('주간 회고', rangeTools(ui.week,7,'week')) + weekly(doc,ui);
     const heading = title(pages[ui.page][0], trackSelect(ui.track));
@@ -233,9 +279,19 @@ const Views = (() => {
   const field = (label, name, value, extra = '') => `<label>${label}<input name="${name}" value="${esc(value)}" ${extra}></label>`;
   function step(s = {}, output = false) {
     const name = output ? '성과' : '할 일';
+    const schedule = output ? '' : `<div class="step-schedule">
+      <select aria-label="일정 종류">${options({'':'날짜 없음',...Tracks.dateKinds},s.kind)}</select>
+      <div class="step-when" ${s.kind ? '' : 'hidden'}>
+        <input type="date" aria-label="할 일 날짜" min="1900-01-01" max="2199-12-31" value="${esc(s.date)}">
+        <div class="step-time">
+          <input type="time" aria-label="시각 선택 (한국 시간)" value="${esc(s.time)}">
+          ${tool('clear-time','시각 지우기','X','',14)}
+        </div>
+      </div>
+    </div>`;
     return `<div class="step"><input type="checkbox" aria-label="완료" ${s.done ? 'checked' : ''}>
       <input type="text" aria-label="${name}" maxlength="150" placeholder="${output ? '예) 포트폴리오 사례, 시연 영상' : '할 일을 입력하세요'}" value="${esc(s.text)}">
-      ${tool('remove-step',name + ' 삭제','X','',16)}</div>`;
+      ${tool('remove-step',name + ' 삭제','X','',16)}${schedule}</div>`;
   }
   function editor(p, projects) {
     const prior = projects.filter(item => item.id !== p.id).map(item =>
@@ -259,6 +315,7 @@ const Views = (() => {
           ${field('종료일', 'end',p.end,'type="date" min="1900-01-01" max="2199-12-31" required')}</div>
         <label class="check"><input type="checkbox" name="tentative" ${p.tentative ? 'checked' : ''}>제안 일정으로 표시</label>
         <div><div class="sub-head">할 일 ${button('step','할 일 추가','Plus','more','',15)}</div>
+          <small class="step-hint">마감·확인·발표·일정을 선택해 날짜를 지정하세요. 시각은 선택 사항이며 한국 시간 기준입니다.</small>
           <div id="steps">${(p.steps.length ? p.steps : [{}]).map(s => step(s)).join('')}</div></div>
         <div><div class="sub-head">프로젝트 성과 ${button('output','성과 추가','Plus','more','',15)}</div>
           <div id="outputs">${(p.outputs?.length ? p.outputs : [{}]).map(s => step(s,true)).join('')}</div></div>
