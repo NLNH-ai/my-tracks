@@ -46,7 +46,7 @@ async function fixture(extras=[]){
   return {handle,read:async(id='sample')=>(await vault.unpack(payload)).projects.find(p=>p.id===id)};
 }
 
-async function openBoard(browser,server,width,errors){
+async function openBoard(browser,server,width,errors,hash=''){
   const context=await browser.newContext({viewport:{width,height:840},locale:'ko-KR',
     timezoneId:'America/Los_Angeles',serviceWorkers:'block'});
   await context.route('**/*',server.handle);
@@ -62,7 +62,7 @@ async function openBoard(browser,server,width,errors){
   page.setDefaultTimeout(6000);
   page.on('pageerror',error=>errors.push(error.message));
   await page.clock.setFixedTime(new Date('2026-12-28T16:00:00Z')); // Tuesday 01:00 KST
-  await page.goto(origin);
+  await page.goto(origin+hash);
   await page.locator('#pin-pad .pinpad').waitFor();
   assert.equal(await page.locator('#main').getByText('연말 프로젝트').count(),0);
   await page.keyboard.type(pin);

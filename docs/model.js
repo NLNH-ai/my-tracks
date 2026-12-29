@@ -23,7 +23,15 @@ const Tracks = (() => {
   }
   const states = { plan: '예정', active: '진행 중', wait: '확인 대기', done: '완료' };
   const workTypes = {project:'프로젝트',ongoing:'지속 활동',opportunity:'기회 추적'};
-  const stages = {found:'발견',preparing:'준비',applied:'지원',review:'심사',selected:'선발',working:'활동',paid:'수익',closed:'종료'};
+  const stages = {found:'발견',preparing:'준비',registered:'등록',applied:'지원',review:'심사',selected:'선발',working:'활동',paid:'수익',closed:'종료'};
+  const areas = {platform:'일거리·패널',research:'인터뷰·연구',other:'기타'};
+  function area(p) {
+    if (p.area || p.inferredArea) return p.area || p.inferredArea;
+    const name=p.title||'';
+    if (/테스터|패널|베타\s*테스트|프리랜서|유료\s*테스트|작업자 등록|AI 트레이너/i.test(name)) return 'platform';
+    if (/좌담회|연구 참여|실험 참가|인터뷰 참여|사용자 인터뷰/.test(name)) return 'research';
+    return 'other';
+  }
 
   // Explicit choices survive reclassification. Tasks and their calendar dates are independent.
   function workType(p) {
@@ -36,7 +44,8 @@ const Tracks = (() => {
     if (/매일|매주|매월|정기|주기적|루틴|꾸준히|반복|지속 활동|구직 활동|채널 운영|응모 관리|서비스 운영/.test(name) ||
         /^(이벤트|공모전|경품|이벤트·공모전)\s*(응모|참가|참여)$/.test(name) ||
         /^(보컬|노래|피아노|영상 편집)\s*연습$/.test(name)) return 'ongoing';
-    if (/지원서|지원($|\s|·)|입사|지원하기|면접|입상|결과 대기|심사|출품|선발|응모|공모전|모집|체험단|서포터즈|프리랜서 의뢰/.test(name) ||
+    if ((area(p)!=='other' && /가입|등록|매칭|의뢰|인터뷰|모집|테스터|좌담회|참여|참가/.test(name)) ||
+        /지원서|지원($|\s|·)|입사|지원하기|면접|입상|결과 대기|심사|출품|선발|응모|공모전|모집|체험단|서포터즈|프리랜서 의뢰/.test(name) ||
         /지원 완료|지원 준비|접수 완료|심사 중|선정 대기|작업 배정|출품 완료|지원서 심사|재무 승인/.test(p.focus||'')) return 'opportunity';
     if (/운영|연습|학습|공부|습관|훈련|활동|모니터링|관리$/.test(name)) return 'ongoing';
     return 'project';
@@ -50,6 +59,7 @@ const Tracks = (() => {
     if (/미제출|접수 전|지원 전|준비 중|지원 준비|면접 준비/.test(description)) return 'preparing';
     if (/심사 중|심사중|검토 중/.test(description)) return 'review';
     if (/접수 완료|지원 완료|제출 완료|출품 완료/.test(description)) return 'applied';
+    if (area(p)==='platform' && /가입 완료|등록 완료/.test(description) && !/미확인|확인 필요/.test(description)) return 'registered';
     return p.status==='active'?'preparing':'found';
   }
   const groups = {
@@ -147,6 +157,7 @@ const Tracks = (() => {
       [p.direction,p.inferred].every(k => k === undefined || keys(directions).includes(k)) &&
       [p.workType,p.inferredType].every(k=>k===undefined || keys(workTypes).includes(k)) &&
       [p.stage,p.inferredStage].every(k=>k===undefined || keys(stages).includes(k)) &&
+      [p.area,p.inferredArea].every(k=>k===undefined || keys(areas).includes(k)) &&
       (p.metrics===undefined || (record(p.metrics) && Object.entries(p.metrics).every(([k,m])=>validMetric(k,m)))) &&
       (p.phase === undefined || keys(phases).includes(p.phase)) &&
       (p.after === undefined || (isText(p.after,50) && /^[\w-]*$/.test(p.after))) &&
@@ -263,7 +274,7 @@ const Tracks = (() => {
   }
   return { names, states, groups, today, add, days, monday, md, dateLabel, validURL,
     directions, phases, direction, phase, lane, overview, clock, dateKinds, agenda,
-    workTypes, workType, stages, stage, metricKinds, recordMetric, metricSummary,
+    workTypes, workType, stages, stage, areas, area, metricKinds, recordMetric, metricSummary,
     validate, select, activity, change, windowBar, suggestedStart, importData, orderError };
 })();
 if (typeof module !== 'undefined') module.exports = Tracks;

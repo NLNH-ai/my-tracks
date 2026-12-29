@@ -16,6 +16,11 @@
 .work-tabs button{font-size:14px;padding:9px 12px;border-radius:9px;font-weight:580;color:#52627e}
 .work-tabs button span{font-size:13px;opacity:.85;font-variant-numeric:tabular-nums}
 .work-tabs [aria-pressed=true]{background:#e7edff;color:#2b48cc}
+.area-tabs{border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:10px}
+.area-tabs button{font-weight:670}
+.area-tabs [aria-pressed=true]{background:var(--ink);color:#fff}
+.area-tabs [aria-pressed=true]:hover{background:#304460;color:#fff}
+.stage.registered{background:#f1ebfe;color:#6235a8}
 .work-item,.chances{container-type:inline-size}
 .work-title{font-size:16px;font-weight:680;line-height:1.45;text-align:left;justify-content:flex-start;min-width:0;overflow-wrap:anywhere}
 .work-item .work-title{font-size:18px}

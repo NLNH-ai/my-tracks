@@ -124,7 +124,8 @@
         lastUse = Date.now();
         document.body.classList.remove('locked');
         state = '동기화됨';
-        navigate('home');
+        const entry=location.hash.match(/^#opportunity(?:\/(platform|research|other))?$/);
+        navigate(entry?'opportunity':'home','all',entry?.[1]);
       }
     });
   }
@@ -235,11 +236,16 @@
     return write({ ...doc, weeks: { ...doc.weeks, [ui.week]: record } }, '회고를 저장했습니다.');
   }
 
-  function navigate(page, track = 'all') {
+  function navigate(page, track = 'all', area='all') {
     if (!Object.hasOwn(Views.pages,page)) return;
     if (page === 'home' && ui.page !== 'home') ui.start = suggestedStart(doc.projects,today());
     ui.page = page;
     ui.group = 'all';
+    ui.area = area;
+    if (page==='opportunity'||location.hash.startsWith('#opportunity')) {
+      const hash=page==='opportunity'?'#opportunity'+(area==='all'?'':'/'+area):'';
+      history.replaceState(null,'',location.pathname+location.search+hash);
+    }
     ui.track = track;
     document.body.classList.remove('open');
     render();
@@ -302,6 +308,7 @@
       after: values.after || undefined, outputs: [...form.querySelectorAll('#outputs .step')].map(readRow).filter(s => s.text)
     };
     p.stage = Tracks.workType(p) === 'opportunity' ? values.stage || undefined : undefined;
+    p.area = Tracks.workType(p) === 'opportunity' ? values.area || undefined : undefined;
     update(p, values.event);
   }
 
@@ -352,6 +359,7 @@
     track: id => navigate('board',id),
     filter: id => { ui.track = id; render(); },
     group: id => { ui.group=id; render(); },
+    area: id => navigate('opportunity',ui.track,id),
     metrics(id) {
       const p=find(id);
       if (!p || modal.open) return;
@@ -462,16 +470,18 @@
   });
   document.addEventListener('input', event => {
     const form = event.target.form;
-    if (form?.id !== 'editor' || !['title','focus','status','workType'].includes(event.target.name)) return;
-    const { title, focus, status, workType, stage } = form.elements;
+    if (form?.id !== 'editor' || !['title','focus','status','workType','area'].includes(event.target.name)) return;
+    const { title, focus, status, workType, stage, area } = form.elements;
     const name = title.value.trim();
     const draft = {
-      ...find(form.dataset.id), workType:undefined, stage:undefined,
+      ...find(form.dataset.id), workType:undefined, stage:undefined, area:area.value||undefined,
       title: name, focus: focus.value.trim() || name.slice(0,40), status: Tracks.lane(status.value)
     };
     const autoType = Tracks.workType(draft);
     workType.options[0].textContent = '자동 분류 · ' + Tracks.workTypes[autoType];
     stage.closest('label').hidden = (workType.value || autoType) !== 'opportunity';
+    area.closest('label').hidden = stage.closest('label').hidden;
+    area.options[0].textContent = '자동 분류 · ' + Tracks.areas[Tracks.area({...draft,area:undefined})];
     const autoStage = Tracks.stage({...draft, workType:'opportunity'});
     stage.options[0].textContent = '자동 분류 · ' + Tracks.stages[autoStage];
   });

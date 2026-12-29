@@ -270,10 +270,10 @@ const Views = (() => {
   const metricButton=p=>button('metrics','수치 기록','Pencil','more',p.id,14);
   const openItem=p=>button('edit',esc(p.title),null,'work-title',p.id);
   const latest=p=>p.events.map(e=>e.date).sort().at(-1)||'';
-  function filters(labels,list,group,resolve) {
-    return `<div class="work-tabs">${Object.entries({all:'전체',...labels}).map(([key,name])=>{
+  function filters(labels,list,group,resolve,action='group') {
+    return `<div class="work-tabs ${action}-tabs">${Object.entries({all:'전체',...labels}).map(([key,name])=>{
       const count=key==='all'?list.length:list.filter(p=>resolve(p)===key).length;
-      return `<button data-act="group" data-id="${key}" aria-pressed="${(group||'all')===key}">${name} <span>${count}</span></button>`;
+      return `<button data-act="${action}" data-id="${key}" aria-pressed="${(group||'all')===key}">${name} <span>${count}</span></button>`;
     }).join('')}</div>`;
   }
   function metricRow(m) {
@@ -305,7 +305,9 @@ const Views = (() => {
     return `<p class="work-note">기준일별 누적값을 비교합니다. 이번 주는 월요일부터, 이번 달은 1일부터의 변화입니다. 비교 기록이 없으면 —로 표시합니다. 수치를 누르면 이전 기록과 출처가 열립니다.</p>${rows||empty('등록된 지속 활동이 없습니다.')}`;
   }
   function opportunity(list,ui,compact=false) {
-    const items=list.filter(isType('opportunity'));
+    const all=list.filter(isType('opportunity'));
+    const area=compact?'all':ui.area||'all';
+    const items=all.filter(p=>area==='all'||Tracks.area(p)===area);
     const rank=p=>Object.keys(Tracks.stages).indexOf(Tracks.stage(p));
     const open=items.filter(p=>Tracks.stage(p)!=='closed' && p.status!=='done');
     const group=compact?'all':ui.group||'all';
@@ -323,6 +325,7 @@ const Views = (() => {
       }).join('');
     return `<section class="panel chances">${compact?
       `<div class="panel-head"><h2>기회 추적 <em>${open.length}</em></h2>${sectionLink('전체 보기','opportunity')}</div>`:
+      filters(Tracks.areas,all,area,Tracks.area,'area')+
       filters(Tracks.stages,items,group,Tracks.stage)}${rows||empty('해당 단계의 기회가 없습니다.')}</section>`;
   }
   function gains(list,now) {
@@ -431,6 +434,9 @@ const Views = (() => {
         <label ${opportunity ? '' : 'hidden'}>기회 단계<select name="stage">
           <option value="">자동 분류 · ${Tracks.stages[autoStage]}</option>
           ${options(Tracks.stages,p.stage)}</select></label>
+        <label ${opportunity ? '' : 'hidden'}>기회 분야<select name="area">
+          <option value="">자동 분류 · ${Tracks.areas[Tracks.area({...p,area:undefined})]}</option>
+          ${options(Tracks.areas,p.area)}</select></label>
         <div class="two"><label>트랙<select name="track">${options(names,p.track)}</select></label>
           <label>상태<select name="status">${options(Tracks.phases,Tracks.phase(p))}</select></label></div>
         <label>장기 방향<select name="direction">
