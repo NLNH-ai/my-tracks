@@ -38,6 +38,20 @@
     toastTimer = setTimeout(() => node.classList.remove('visible'), 2600);
   }
 
+  function filterOffers() {
+    const normalize=s=>s.toLocaleLowerCase().replace(/[\s,]/g,'');
+    const query=normalize(ui.offerQuery||'');
+    let count=0;
+    for (const row of document.querySelectorAll('#main .offer')) {
+      const match=/^#?\d+$/.test(query) && (query.startsWith('#')||query.length<=2)
+        ? Number(row.dataset.no)===Number(query.replace('#','')) : normalize(row.textContent).includes(query);
+      row.hidden=!match;
+      if (match) count++;
+    }
+    $('#offer-total').textContent=count+'건';
+    $('#offer-empty').hidden=count!==0;
+  }
+
   function render() {
     const expanded = [...document.querySelectorAll('.agenda details[open]')].map(el=>el.dataset.section);
     ui.now = today();
@@ -45,6 +59,7 @@
     $('#side').innerHTML = Views.side(doc.projects,ui);
     $('#bar').innerHTML = Views.header(ui);
     $('#main').innerHTML = Views.page(doc,ui);
+    if (ui.page==='applications') filterOffers();
     for (const el of document.querySelectorAll('.agenda details')) {
       if (expanded.includes(el.dataset.section)) el.open = true;
     }
@@ -93,6 +108,7 @@
     screen = null;
     Vault.clear();
     doc = pending = null;
+    ui.offerQuery='';
     revision = 0;
     state = '잠김';
     editDirty = weekDirty = false;
@@ -125,7 +141,8 @@
         document.body.classList.remove('locked');
         state = '동기화됨';
         const entry=location.hash.match(/^#opportunity(?:\/(platform|research|other))?$/);
-        navigate(entry?'opportunity':location.hash==='#gains'?'gains':'home','all',entry?.[1]);
+        const view=['#gains','#applications'].includes(location.hash)?location.hash.slice(1):'home';
+        navigate(entry?'opportunity':view,'all',entry?.[1]);
       }
     });
   }
@@ -241,9 +258,11 @@
     if (page === 'home' && ui.page !== 'home') ui.start = suggestedStart(doc.projects,today());
     ui.page = page;
     ui.group = 'all';
+    ui.offerQuery = '';
     ui.area = area;
-    if (page==='opportunity'||page==='gains'||location.hash.startsWith('#opportunity')||location.hash==='#gains') {
-      const hash=page==='opportunity'?'#opportunity'+(area==='all'?'':'/'+area):page==='gains'?'#gains':'';
+    const bookmark=['opportunity','gains','applications'];
+    if (bookmark.includes(page)||bookmark.includes(location.hash.slice(1).split('/')[0])) {
+      const hash=bookmark.includes(page)?'#'+page+(page==='opportunity' && area!=='all'?'/'+area:''):'';
       history.replaceState(null,'',location.pathname+location.search+hash);
     }
     ui.track = track;
@@ -464,6 +483,10 @@
     if (event.target.id === 'week-form') saveWeek();
   });
   document.addEventListener('input', event => {
+    if (event.target.id==='offer-query') {
+      ui.offerQuery=event.target.value;
+      filterOffers();
+    }
     if (event.target.id === 'query') $('#results').innerHTML = Views.results(select(doc.projects,'all',event.target.value));
     if (event.target.closest('#editor, #metric-form')) editDirty = true;
     if (event.target.closest('#week-form')) weekDirty = true;

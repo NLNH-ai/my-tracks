@@ -25,6 +25,8 @@ const Tracks = (() => {
   const workTypes = {project:'프로젝트',ongoing:'지속 활동',opportunity:'기회 추적'};
   const stages = {found:'발견',preparing:'준비',registered:'등록',applied:'지원',review:'심사',selected:'선발',working:'활동',paid:'수익',closed:'종료'};
   const areas = {platform:'일거리·패널',research:'인터뷰·연구',other:'기타'};
+  const applicationKinds = {platform:areas.platform,research:areas.research,survey:'실험·설문',draw:'이벤트 응모'};
+  const sourceLabels = {post:'공고 원문',form:'신청 폼',offline:'원문 미확인'};
   function area(p) {
     if (p.area || p.inferredArea) return p.area || p.inferredArea;
     const name=p.title||'';
@@ -160,6 +162,23 @@ const Tracks = (() => {
       return !!u.hostname && !u.username && !u.password;
     } catch { return false; }
   }
+  // A quoted reward describes the offer only. Receipts and experiences have their own records.
+  function validApplication(a) {
+    const positive=n=>Number.isSafeInteger(n)&&n>0;
+    return record(a) && positive(a.no) && positive(a.trackerId) &&
+      (a.eventId===undefined || positive(a.eventId)) && validDate(a.date) &&
+      nonempty(a.title,150) && nonempty(a.reward,200) && keys(applicationKinds).includes(a.kind) &&
+      keys(sourceLabels).includes(a.source) && validURL(a.url) && (a.source==='offline')===(a.url==='') &&
+      (a.linkIssue===undefined || (!!a.url && ['missing','unverified'].includes(a.linkIssue))) &&
+      (a.applyUrl===undefined || (a.source==='post' && !!a.applyUrl && validURL(a.applyUrl) && a.applyUrl!==a.url));
+  }
+  function uniqueApplications(projects) {
+    const rows=projects.flatMap(p=>p.applications||[]);
+    return ['no','trackerId','eventId'].every(key=>{
+      const ids=rows.map(a=>a[key]).filter(n=>n!==undefined);
+      return new Set(ids).size===ids.length;
+    });
+  }
   function validProject(p) {
     return p && isText(p.id, 50) && /^[\w-]+$/.test(p.id) &&
       keys(names).includes(p.track) && keys(states).includes(p.status) &&
@@ -170,6 +189,7 @@ const Tracks = (() => {
       [p.workType,p.inferredType].every(k=>k===undefined || keys(workTypes).includes(k)) &&
       [p.stage,p.inferredStage].every(k=>k===undefined || keys(stages).includes(k)) &&
       [p.area,p.inferredArea].every(k=>k===undefined || keys(areas).includes(k)) &&
+      (p.applications===undefined || (Array.isArray(p.applications) && p.applications.every(validApplication))) &&
       (p.experiences===undefined || (Array.isArray(p.experiences) && p.experiences.every(validExperience) &&
         new Set(p.experiences.map(x=>x.id)).size===p.experiences.length)) &&
       (p.metrics===undefined || (record(p.metrics) && Object.entries(p.metrics).every(([k,m])=>validMetric(k,m)))) &&
@@ -187,6 +207,7 @@ const Tracks = (() => {
         !Array.isArray(doc.projects) || doc.projects.length > 500 ||
         !doc.projects.every(validProject) ||
         new Set(doc.projects.map(p => p.id)).size !== doc.projects.length ||
+        !uniqueApplications(doc.projects) ||
         (doc.reports !== undefined && (!doc.reports || typeof doc.reports !== 'object' || Array.isArray(doc.reports) ||
           !Object.entries(doc.reports).every(([date,r]) => validDate(date) && r &&
             ['trend','results','care','reuse'].every(k => nonempty(r[k],800))))) ||
@@ -232,7 +253,8 @@ const Tracks = (() => {
   function select(projects, track = 'all', term = '') {
     const q = term.trim().toLocaleLowerCase();
     return projects.filter(p => (track === 'all' || p.track === track) &&
-      (!q || [p.title, p.focus, p.category, p.notes, ...(p.outputs || []).map(s => s.text), ...p.steps.map(s => s.text), ...p.events.map(e => e.text)]
+      (!q || [p.title, p.focus, p.category, p.notes, ...(p.applications||[]).flatMap(a=>[a.title,a.reward,'#'+a.no]),
+        ...(p.outputs || []).map(s => s.text), ...p.steps.map(s => s.text), ...p.events.map(e => e.text)]
         .join(' ').toLocaleLowerCase().includes(q)));
   }
   function orderError(projects, old, next) {
@@ -288,7 +310,8 @@ const Tracks = (() => {
   }
   return { names, states, groups, today, add, days, monday, md, dateLabel, validURL,
     directions, phases, direction, phase, lane, overview, clock, dateKinds, agenda,
-    workTypes, workType, stages, stage, areas, area, metricKinds, recordMetric, metricSummary, experienceTypes, receipts,
+    workTypes, workType, stages, stage, areas, area, applicationKinds, sourceLabels,
+    metricKinds, recordMetric, metricSummary, experienceTypes, receipts,
     validate, select, activity, change, windowBar, suggestedStart, importData, orderError };
 })();
 if (typeof module !== 'undefined') module.exports = Tracks;

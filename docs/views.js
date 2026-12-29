@@ -5,6 +5,7 @@ const Views = (() => {
   const pages = {
     home: ['현황판', 'LayoutDashboard'], road: ['프로젝트 로드맵', 'ChartNoAxesGantt'],
     ongoing: ['지속 활동','Footprints'], opportunity: ['기회 추적','Compass'],
+    applications: ['지원·응모 내역','BookOpenText'],
     gains: ['수익과 성과','Trophy'], week: ['주간 회고','NotebookPen'],
     board: ['전체 보드','Kanban'], archive: ['완료 보관함','Archive'], log: ['활동 기록','History']
   };
@@ -304,6 +305,47 @@ const Views = (() => {
     }).join('');
     return `<p class="work-note">기준일별 누적값을 비교합니다. 이번 주는 월요일부터, 이번 달은 1일부터의 변화입니다. 비교 기록이 없으면 —로 표시합니다. 수치를 누르면 이전 기록과 출처가 열립니다.</p>${rows||empty('등록된 지속 활동이 없습니다.')}`;
   }
+  function sourceLinks(a) {
+    const link=(url,label)=>`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(a.title)} ${label}">${label}${icon('ExternalLink',14)}</a>`;
+    const label=Tracks.sourceLabels[a.source];
+    const issue=a.linkIssue==='missing'?'원문 404':a.linkIssue==='unverified'?'접속 미확인':'';
+    return `<div class="source-links">${a.url?link(a.url,label):`<span>${label}</span>`}
+      ${issue?`<span class="source-issue">${issue}</span>`:''}
+      ${a.applyUrl?link(a.applyUrl,'신청 페이지'):''}</div>`;
+  }
+  function applicationNotes(p) {
+    if (!p.applications?.length) return '';
+    const single=p.applications.length===1;
+    const rows=p.applications.map(a=>`<div><strong>#${a.no} ${esc(a.title)}</strong>
+      <p>예상 보상 · ${esc(a.reward)}</p>${sourceLinks(a)}</div>`).join('');
+    return `<details class="offer-notes" ${single?'open':''}><summary>지원·응모 내역 ${p.applications.length}건</summary>${rows}</details>`;
+  }
+  function applications(list,ui,projects) {
+    const receipts=new Map(projects.flatMap(p=>p.experiences||[]).filter(x=>x.trackerId && x.date<=ui.now)
+      .map(x=>[x.trackerId,x]));
+    const all=list.flatMap(p=>(p.applications||[]).map(a=>({a,p}))).sort((x,y)=>y.a.no-x.a.no);
+    const visible=all.filter(({a})=>!ui.group||ui.group==='all'||a.kind===ui.group);
+    const rows=visible.map(({a,p})=>{
+      const direct=Tracks.workType(p)==='opportunity';
+      const receipt=receipts.get(a.trackerId);
+      const paid=receipt?.receipt==='received' && (!receipt.paidDate||receipt.paidDate<=ui.now);
+      const stage=paid?'paid':receipt?'working':direct?Tracks.stage(p):'applied';
+      const status=stage==='paid'?'수령 완료':receipt?'참여 완료':a.kind==='draw'?'응모':Tracks.stages[stage];
+      const title=direct?button('edit',esc(a.title),null,'work-title',p.id):`<b>${esc(a.title)}</b>`;
+      return `<li class="offer" data-no="${a.no}">
+        <div class="offer-ref">#${a.no}<time datetime="${a.date}">${a.date.replaceAll('-','.')}</time></div>
+        <div class="offer-name">${title}<small>${Tracks.applicationKinds[a.kind]}</small></div>
+        <span class="stage ${stage}">${status}</span>
+        <div class="offer-reward"><small>예상 보상</small>${esc(a.reward)}</div>${sourceLinks(a)}</li>`;
+    }).join('');
+    return `<section class="panel offers">
+      <div class="offer-tools">${filters(Tracks.applicationKinds,all,ui.group,x=>x.a.kind)}
+        <input type="search" id="offer-query" aria-label="지원·응모 내역 검색" placeholder="번호, 공고명, 보상 검색" value="${esc(ui.offerQuery)}"></div>
+      <div class="offer-caption"><b>지원 일지 <span id="offer-total" aria-live="polite">${visible.length}건</span></b>
+        <span>실제 받은 금액은 ${sectionLink('수익과 성과','gains')}에서 확인하세요.</span></div>
+      <div class="offer-head" aria-hidden="true"><span>번호 / 기록일</span><span>공고명</span><span>상태</span><span>예상 보상과 조건</span><span>출처</span></div>
+      <ul>${rows}</ul><div id="offer-empty" ${rows?'hidden':''}>${empty('조건에 맞는 내역이 없습니다.')}</div></section>`;
+  }
   function opportunity(list,ui,compact=false) {
     const all=list.filter(isType('opportunity'));
     const area=compact?'all':ui.area||'all';
@@ -318,6 +360,7 @@ const Views = (() => {
         const s=next(p), stage=Tracks.stage(p);
         return `<div class="chance"><span class="stage ${stage}">${Tracks.stages[stage]}</span>
           <div>${openItem(p)}<small>${esc(p.focus)}</small>
+          ${!compact && p.applications?.length===1?`<small class="quote">예상 보상 · ${esc(p.applications[0].reward)}</small>`:''}
           ${compact?'':`<p>${esc(s?.text||p.steps.find(item=>!item.done)?.text||p.events[0]?.text||'')}</p>`}</div>
           <div class="when">${s?`<time>${md(s.date)} ${s.time||''} ${Tracks.dateKinds[s.kind]}</time>`:''}
           ${p.url?`<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(p.title)} 바로가기">${icon('ExternalLink',16)}</a>`:''}
@@ -413,7 +456,8 @@ const Views = (() => {
       return heading + timeline(projects,ui,false,data) + upcoming(projects,false);
     }
     if (ui.page === 'ongoing') return heading + ongoing(list,ui.now);
-    if (ui.page === 'opportunity') return heading + opportunity(list,ui);
+    if (ui.page === 'applications') return heading + applications(list,ui,data);
+    if (ui.page === 'opportunity') return heading + `<div class="offer-shortcut">${sectionLink('지원·응모 내역과 예상 보상 보기','applications')}</div>` + opportunity(list,ui);
     if (ui.page === 'gains') return heading + gains(list,ui.now);
     if (ui.page === 'archive') return heading + archive(list);
     if (ui.page === 'log') return heading + history(list,false);
@@ -450,6 +494,7 @@ const Views = (() => {
     return dialog(p.id ? '프로젝트 상세' : '프로젝트 추가', `<form id="editor" data-id="${p.id}">
       <div class="fields">
         ${field('프로젝트 이름', 'title', p.title, 'maxlength="70" placeholder="프로젝트 이름" required')}
+        ${applicationNotes(p)}
         <label>관리 방식<select name="workType">
           <option value="">자동 분류 · ${Tracks.workTypes[autoType]}</option>
           ${options(Tracks.workTypes,p.workType)}</select></label>

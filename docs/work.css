@@ -93,6 +93,48 @@
 .stage:is(.working,.selected,.paid){background:#e3f7f1;color:#006c54}
 .stage:is(.review,.applied){background:#edf1ff;color:#344ebb}
 .chance small{font-size:13px;margin-top:3px}
+.chance .quote{color:#2853a2;font-weight:600}
+.offer-shortcut{margin:-6px 0 14px}
+.offer-shortcut .more,.offer-caption .more{color:var(--blue-dark);text-decoration:underline;text-underline-offset:3px;font-weight:620}
+.offers{container-type:inline-size}
+.offers ul{margin:0;padding:0;list-style:none}
+.offer-tools,.offer-caption,.source-links{display:flex;align-items:center;flex-wrap:wrap}
+.offer-tools{gap:10px;justify-content:space-between}
+.offer-tools .work-tabs{margin:0}
+.offer-tools #offer-query{max-width:242px}
+.offer-caption{gap:5px 12px;font-size:13px;color:#52627e;margin:14px 0 18px;line-height:1.65;word-break:keep-all}
+.offer-caption b{color:var(--ink);font-size:15px}
+.offer-head,.offer{display:grid;grid-template-columns:88px minmax(0,1.15fr) 78px minmax(0,1fr) 105px;align-items:center;gap:14px}
+.offer-head{padding:10px 0;font-size:13px;font-weight:600;color:#52627e}
+.offer{border-top:1px solid #e7ebf3;padding:15px 0;line-height:1.48;overflow-wrap:anywhere;word-break:keep-all}
+.offer .stage{margin:0;justify-self:start;white-space:nowrap}
+.offer-ref{font-size:14px;font-weight:650;font-variant-numeric:tabular-nums}
+.offer-ref time,.offer small{display:block;color:#5b6c86;font-size:13px;font-weight:500;margin-top:3px}
+.offer-name b{font-weight:680}
+.offer-reward{font-size:15px;font-weight:560;color:#264774}
+.offer-reward small{display:none}
+.source-links{gap:0 16px;font-size:14px;font-weight:610}
+.source-links a{display:inline-flex;align-items:center;gap:4px;min-height:33px}
+.source-links a:hover{text-decoration:underline;text-underline-offset:3px}
+.source-links span{font-size:13px;color:#63718a}
+.source-links .source-issue{color:#965919}
+.offer-notes{padding:12px;background:var(--soft);border-radius:10px;font-size:14px;overflow-wrap:anywhere}
+.offer-notes summary{cursor:pointer;color:var(--blue-dark);font-weight:620}
+.offer-notes>div{margin-top:10px;border-top:1px solid var(--line);padding-top:10px}
+.offer-notes p{color:#264774;margin:5px 0}
+@container (max-width:940px){
+  .offer-tools #offer-query{max-width:none;font-size:16px}
+  .offer-head{display:none}
+  .offer{grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding:17px 0 10px}
+  .offer-ref{display:flex;align-items:center;gap:8px}
+  .offer-ref time{margin:0}
+  .offer-name,.offer-reward,.offer .source-links{grid-column:1/-1}
+  .offer .stage{grid-column:2;grid-row:1;justify-self:end}
+  .offer-name small{margin:4px 0 0}
+  .offer-reward small{display:inline;margin-right:8px}
+  .offer .source-links a{min-height:39px}
+  .offer-caption{margin-bottom:10px}
+}
 .chance p{font-size:14px;color:#344561;margin-top:8px;overflow-wrap:anywhere}
 .when{gap:10px;justify-content:end;flex-wrap:wrap}
 .when a{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px}
