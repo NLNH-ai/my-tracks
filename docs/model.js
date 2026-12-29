@@ -22,6 +22,36 @@ const Tracks = (() => {
     });
   }
   const states = { plan: '예정', active: '진행 중', wait: '확인 대기', done: '완료' };
+  const workTypes = {project:'프로젝트',ongoing:'지속 활동',opportunity:'기회 추적'};
+  const stages = {found:'발견',preparing:'준비',applied:'지원',review:'심사',selected:'선발',working:'활동',paid:'수익',closed:'종료'};
+
+  // Explicit choices survive reclassification. Tasks and their calendar dates are independent.
+  function workType(p) {
+    if (p.workType || p.inferredType) return p.workType || p.inferredType;
+    const name=(p.title||'').trim();
+    if (/^(인스타(그램)?|유튜브|블로그|쇼츠|SNS).*(게시물|영상|콘텐츠|쇼츠)\s*(제작|발행|만들기)$/i.test(name) &&
+        !/\d+\s*(편|화)|공모전/.test(name)) return 'ongoing';
+    if (/(개발|만들기|구축|제작|개편|리뉴얼|업데이트|배포|설계|출시)$/.test(name) &&
+        !/매일|매주|매월|정기|루틴/.test(name)) return 'project';
+    if (/매일|매주|매월|정기|주기적|루틴|꾸준히|반복|지속 활동|구직 활동|채널 운영|응모 관리|서비스 운영/.test(name) ||
+        /^(이벤트|공모전|경품|이벤트·공모전)\s*(응모|참가|참여)$/.test(name) ||
+        /^(보컬|노래|피아노|영상 편집)\s*연습$/.test(name)) return 'ongoing';
+    if (/지원서|지원($|\s|·)|입사|지원하기|면접|입상|결과 대기|심사|출품|선발|응모|공모전|모집|체험단|서포터즈|프리랜서 의뢰/.test(name) ||
+        /지원 완료|지원 준비|접수 완료|심사 중|선정 대기|작업 배정|출품 완료|지원서 심사|재무 승인/.test(p.focus||'')) return 'opportunity';
+    if (/운영|연습|학습|공부|습관|훈련|활동|모니터링|관리$/.test(name)) return 'ongoing';
+    return 'project';
+  }
+  function stage(p) {
+    if (p.stage) return p.stage;
+    if (p.status==='done') return p.inferredStage==='paid'?'paid':'closed';
+    if (p.inferredStage) return p.inferredStage;
+    const description=[p.title,p.focus].join(' ');
+    if (/미선정|탈락|불합격|지원 취소/.test(description)) return 'closed';
+    if (/미제출|접수 전|지원 전|준비 중|지원 준비|면접 준비/.test(description)) return 'preparing';
+    if (/심사 중|심사중|검토 중/.test(description)) return 'review';
+    if (/접수 완료|지원 완료|제출 완료|출품 완료/.test(description)) return 'applied';
+    return p.status==='active'?'preparing':'found';
+  }
   const groups = {
     '웹 개발': 'CodeXml', 'AI 서비스': 'Sparkles', '영상 제작': 'Clapperboard',
     '콘텐츠': 'Images', '대외활동': 'Trophy', '기획': 'Lightbulb',
@@ -54,6 +84,52 @@ const Tracks = (() => {
     return isText(d, 10) && /^(19|20|21)\d\d-\d\d-\d\d$/.test(d) &&
       Number.isFinite(+parse(d)) && add(d, 0) === d;
   }
+  const metricKinds={count:'누적',level:'현재 수치',income:'실수령',benefit:'받은 혜택'};
+  const record=obj=>obj && typeof obj==='object' && !Array.isArray(obj);
+  function validMetric(key,m) {
+    return /^[a-zA-Z0-9_-]{1,50}$/.test(key) && !Object.hasOwn(Object.prototype,key) && record(m) &&
+      nonempty(m.label,32) && nonempty(m.source,100) && nonempty(m.unit,10) &&
+      keys(metricKinds).includes(m.kind) && (!['income','benefit'].includes(m.kind) || m.unit==='원') &&
+      record(m.points) && keys(m.points).length>0 &&
+      Object.entries(m.points).every(([date,n])=>validDate(date) && Number.isSafeInteger(n) && n>=0);
+  }
+  // Save absolute snapshots by date, never add the same source total twice.
+  function recordMetric(p,key,spec,date,value) {
+    if (!isText(key,50) || !validDate(date) || !record(spec)) throw Error('지표 이름과 기준일을 확인해 주세요.');
+    const old=p.metrics?.[key];
+    const {label,unit,kind,source}=spec;
+    const m={label,unit,kind,source,points:{...old?.points,[date]:value}};
+    if (!validMetric(key,m) || (old && (old.unit!==unit || old.kind!==kind))) {
+      throw Error('지표의 종류와 단위, 누적값을 확인해 주세요.');
+    }
+    return {...p,metrics:{...p.metrics,[key]:m}};
+  }
+  function metricSummary(m,now=today()) {
+    const points=Object.entries(m.points).filter(([d])=>d<=now).sort(([a],[b])=>a.localeCompare(b));
+    const [date,total]=points.at(-1)||[];
+    const month=d=>d.slice(0,7)+'-01';
+    const start=monday(now), first=month(now);
+    // A missing baseline is unknown. Do not attribute all past activity to the first week.
+    const changeIn=(from,to,baseline)=>{
+      const before=points.filter(([d])=>d>=baseline && d<from).at(-1);
+      const last=points.filter(([d])=>d>=from && d<=to).at(-1);
+      return before && last ? last[1]-before[1] : null;
+    };
+    const monthly=new Map();
+    for (const [d,n] of points) monthly.set(month(d),n);
+    let peak=null, previous;
+    for (const [d,n] of monthly) {
+      if (previous && previous[0]===month(add(d,-1))) {
+        const delta=n-previous[1];
+        if (delta>=0 && (!peak || delta>peak.value)) peak={date:d,value:delta};
+      }
+      previous=[d,n];
+    }
+    const lastMonth=month(add(first,-1));
+    return {date,total,points,peak,week:changeIn(start,now,add(start,-7)),
+      previousWeek:changeIn(add(start,-7),add(start,-1),add(start,-14)),
+      month:changeIn(first,now,lastMonth),previousMonth:changeIn(lastMonth,add(first,-1),month(add(lastMonth,-1)))};
+  }
   function validURL(s) {
     if (s === '') return true;
     if (!isText(s, 1000) || !/^https?:\/\/[^\s]+$/i.test(s)) return false;
@@ -69,6 +145,9 @@ const Tracks = (() => {
       validDate(p.start) && validDate(p.end) && p.start <= p.end && typeof p.tentative === 'boolean' &&
       validURL(p.url) && isText(p.notes, 6000) &&
       [p.direction,p.inferred].every(k => k === undefined || keys(directions).includes(k)) &&
+      [p.workType,p.inferredType].every(k=>k===undefined || keys(workTypes).includes(k)) &&
+      [p.stage,p.inferredStage].every(k=>k===undefined || keys(stages).includes(k)) &&
+      (p.metrics===undefined || (record(p.metrics) && Object.entries(p.metrics).every(([k,m])=>validMetric(k,m)))) &&
       (p.phase === undefined || keys(phases).includes(p.phase)) &&
       (p.after === undefined || (isText(p.after,50) && /^[\w-]*$/.test(p.after))) &&
       (p.outputs === undefined || (Array.isArray(p.outputs) && p.outputs.length <= 40 &&
@@ -111,7 +190,7 @@ const Tracks = (() => {
         const group=elapsed?'past':s.date===now?'today':s.date<=sunday?'week':'next';
         rows[group].push(row);
       });
-      if (scheduled || p.start>until || !['plan','active'].includes(p.status)) continue;
+      if (scheduled || workType(p)!=='project' || p.start>until || !['plan','active'].includes(p.status)) continue;
       const running=p.status==='active' && p.events.some(e=>e.date>=start && e.date<=now);
       if (p.end<start && !running) continue;
       (p.start<=sunday?rows.progress:rows.planned).push(p);
@@ -184,6 +263,7 @@ const Tracks = (() => {
   }
   return { names, states, groups, today, add, days, monday, md, dateLabel, validURL,
     directions, phases, direction, phase, lane, overview, clock, dateKinds, agenda,
+    workTypes, workType, stages, stage, metricKinds, recordMetric, metricSummary,
     validate, select, activity, change, windowBar, suggestedStart, importData, orderError };
 })();
 if (typeof module !== 'undefined') module.exports = Tracks;

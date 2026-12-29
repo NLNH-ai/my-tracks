@@ -152,9 +152,9 @@
 
   async function refresh(manual = false) {
     if (!doc || checking || saving || document.hidden) return;
-    if (ui.page==='home' && !modal.open) {
+    if (!modal.open && !weekDirty && !dragId) {
       const time=Tracks.clock();
-      if (ui.now!==today() || (ui.time!==time && doc.projects.some(p=>p.steps.some(s=>
+      if (ui.now!==today() || (ui.page==='home' && ui.time!==time && doc.projects.some(p=>p.steps.some(s=>
         !s.done && s.kind==='due' && s.date===ui.now && s.time>=ui.time && s.time<time)))) render();
     }
     checking = true;
@@ -239,6 +239,7 @@
     if (!Object.hasOwn(Views.pages,page)) return;
     if (page === 'home' && ui.page !== 'home') ui.start = suggestedStart(doc.projects,today());
     ui.page = page;
+    ui.group = 'all';
     ui.track = track;
     document.body.classList.remove('open');
     render();
@@ -292,6 +293,7 @@
     }
     const p = {
       ...old, direction: values.direction || undefined,
+      workType: values.workType || undefined,
       phase: Tracks.lane(values.status) === values.status ? undefined : values.status,
       id: old?.id || crypto.randomUUID(), track: values.track, category: values.category, title,
       status: Tracks.lane(values.status), start: values.start, end: values.end,
@@ -299,6 +301,7 @@
       events: old?.events || [], notes: values.notes.trim(), url, steps,
       after: values.after || undefined, outputs: [...form.querySelectorAll('#outputs .step')].map(readRow).filter(s => s.text)
     };
+    p.stage = Tracks.workType(p) === 'opportunity' ? values.stage || undefined : undefined;
     update(p, values.event);
   }
 
@@ -348,6 +351,13 @@
     page: id => navigate(id),
     track: id => navigate('board',id),
     filter: id => { ui.track = id; render(); },
+    group: id => { ui.group=id; render(); },
+    metrics(id) {
+      const p=find(id);
+      if (!p || modal.open) return;
+      show(MetricForm.render(p,today()));
+      MetricForm.setup($('#metric-form'),p,today());
+    },
     sidebar() {
       document.body.classList.toggle(narrow.matches ? 'open' : 'folded');
       $('#bar [data-act=sidebar]').setAttribute('aria-expanded',
@@ -435,12 +445,35 @@
   document.addEventListener('submit', event => {
     event.preventDefault();
     if (event.target.id === 'editor') saveEditor(event.target);
+    if (event.target.id === 'metric-form') {
+      const p=find(event.target.dataset.id);
+      try {
+        const next=MetricForm.read(event.target,p);
+        if (JSON.stringify(p.metrics)===JSON.stringify(next.metrics)) return close(true);
+        update(next,'성과 수치 갱신');
+      } catch(error) { toast(error.message); }
+    }
     if (event.target.id === 'week-form') saveWeek();
   });
   document.addEventListener('input', event => {
     if (event.target.id === 'query') $('#results').innerHTML = Views.results(select(doc.projects,'all',event.target.value));
-    if (event.target.closest('#editor')) editDirty = true;
+    if (event.target.closest('#editor, #metric-form')) editDirty = true;
     if (event.target.closest('#week-form')) weekDirty = true;
+  });
+  document.addEventListener('input', event => {
+    const form = event.target.form;
+    if (form?.id !== 'editor' || !['title','focus','status','workType'].includes(event.target.name)) return;
+    const { title, focus, status, workType, stage } = form.elements;
+    const name = title.value.trim();
+    const draft = {
+      ...find(form.dataset.id), workType:undefined, stage:undefined,
+      title: name, focus: focus.value.trim() || name.slice(0,40), status: Tracks.lane(status.value)
+    };
+    const autoType = Tracks.workType(draft);
+    workType.options[0].textContent = '자동 분류 · ' + Tracks.workTypes[autoType];
+    stage.closest('label').hidden = (workType.value || autoType) !== 'opportunity';
+    const autoStage = Tracks.stage({...draft, workType:'opportunity'});
+    stage.options[0].textContent = '자동 분류 · ' + Tracks.stages[autoStage];
   });
   document.addEventListener('change', e => { if (e.target.id === 'file') readFile(e.target); });
   document.addEventListener('change', e => {

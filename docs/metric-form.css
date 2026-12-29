@@ -1,0 +1,13 @@
+#metric-form .metric-spec{min-width:0;padding:0;margin:0;border:0}
+#metric-form select{overflow:hidden;text-overflow:ellipsis;max-width:100%}
+#metric-form .two+.two{margin-top:15px}
+#metric-form .metric-last{background:var(--soft);padding:11px 13px;border-radius:9px}
+#metric-form :is(strong,small,.metric-caption){overflow-wrap:anywhere}
+#metric-form small{line-height:1.55;color:#52617b}
+#metric-form input[readonly]{background:var(--soft)}
+#metric-form .actions{padding:15px 24px;border-top:1px solid var(--line)}
+@media(max-width:580px){
+  #metric-form .actions{padding:13px 17px}
+  #metric-form .two{grid-template-columns:minmax(0,1fr)}
+  #metric-form :is(select,input){min-height:43px;font-size:16px}
+}

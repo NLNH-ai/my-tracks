@@ -3,8 +3,10 @@
 const Views = (() => {
   const { names, states, groups, add, days, md, dateLabel, windowBar, select, activity } = Tracks;
   const pages = {
-    home: ['현황판', 'LayoutDashboard'], road: ['로드맵', 'ChartNoAxesGantt'],
-    board: ['프로젝트 보드', 'Kanban'], log: ['활동 기록', 'History'], week: ['주간 회고', 'NotebookPen']
+    home: ['현황판', 'LayoutDashboard'], road: ['프로젝트 로드맵', 'ChartNoAxesGantt'],
+    ongoing: ['지속 활동','Footprints'], opportunity: ['기회 추적','Compass'],
+    gains: ['수익과 성과','Trophy'], week: ['주간 회고','NotebookPen'],
+    board: ['전체 보드','Kanban'], archive: ['완료 보관함','Archive'], log: ['활동 기록','History']
   };
   const trackIcon = { online: 'Globe', life: 'Mountain' };
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({
@@ -147,10 +149,10 @@ const Views = (() => {
     const next = p.steps.find(s => !s.done);
     return `<article class="card ${p.track}" draggable="true" data-project="${p.id}">
       <button data-act="edit" data-id="${p.id}">
-        <small><span class="dot"></span>${names[p.track]}<span>${Tracks.directions[Tracks.direction(p)]}</span></small>
+        <small><span class="dot"></span>${names[p.track]}<span>${Tracks.workTypes[Tracks.workType(p)]}</span></small>
         <strong>${esc(p.title)}</strong><span class="summary">${esc(p.status !== 'done' && next ? next.text : p.focus)}</span>
         ${detail ? `<small>${detail}</small>` : ''}
-        <span class="meta">${icon('CalendarDays',14)}${p.tentative ? '제안 ' : ''}${md(p.start)} – ${md(p.end)}
+        <span class="meta">${icon('CalendarDays',14)}${Tracks.workType(p)==='project'? (p.tentative?'제안 ':'')+md(p.start)+' – '+md(p.end) : Tracks.workType(p)==='opportunity'?Tracks.stages[Tracks.stage(p)]:'지속 활동'}
           ${p.steps.length ? `<span>${icon('ListTodo',15)}${done}/${p.steps.length}</span>` : ''}</span>
       </button></article>`;
   }
@@ -205,12 +207,14 @@ const Views = (() => {
     const project=p=>`<button class="agenda-project" data-act="edit" data-id="${p.id}">
       <b>${esc(p.title)}</b><span>${esc(p.steps.find(s=>!s.done)?.text||p.focus)}</span></button>`;
     const column=(key,label,range,extra='')=>{
-      const list=a[key];
+      const passive=({p,s})=>Tracks.workType(p)==='ongoing' && ['result','check'].includes(s.kind);
+      const list=a[key].filter(r=>!passive(r)), grouped=a[key].filter(passive);
       const limit=Math.max(key==='today'?5:4,list.filter(due).length);
       return `<section class="agenda-column">
         <h3>${label} <em>${list.length}</em><small>${range}</small></h3>
-        ${list.length?list.slice(0,limit).map(row).join(''):'<p>남은 일정이 없습니다.</p>'}
-        ${fold(key,'일정 더 보기',list.slice(limit),row)}${extra}</section>`;
+        ${list.length?list.slice(0,limit).map(row).join(''):grouped.length?'':'<p>남은 일정이 없습니다.</p>'}
+        ${fold(key,'일정 더 보기',list.slice(limit),row)}
+        ${fold(key+'-ongoing','지속 활동 발표·확인',grouped,row)}${extra}</section>`;
     };
     const expired=a.past.filter(due).length;
     const nearest=closest?button('edit',`<span>${closest.s.date===now?'가장 빠른 마감':'다음 마감'}</span> ${esc(closest.p.title)} · ${date(closest.s)}`,null,'nearest',closest.p.id):'';
@@ -250,7 +254,7 @@ const Views = (() => {
     return `<div class="pair insight">
       <section class="panel"><h2>활동 방향 <small>최근 30일</small></h2>
         <div class="axes">${distribution}</div>
-        <small>활동 기록이 있는 프로젝트 ${total}개 · 직전 30일과 비교<br>방향을 펼치면 기록이 없는 항목도 볼 수 있어요.</small>
+        <small>활동 기록이 있는 항목 ${total}개 · 직전 30일과 비교<br>방향을 펼치면 기록이 없는 항목도 볼 수 있어요.</small>
       </section>
       <section class="panel briefing"><h2>주간 분석 <small>${last?.[0] || ''}</small></h2>
         ${last ? report(last[1]) : '<p>일요일 점검 후 여기에 분석이 표시됩니다.</p>'}
@@ -259,20 +263,137 @@ const Views = (() => {
       ${groups ? `<section class="panel shelf">${groups}</section>` : ''}`;
   }
 
+  const isType=key=>p=>Tracks.workType(p)===key;
+  const amount=(n,unit,delta=false)=>n==null?'—':(delta&&n>0?'+':'')+n.toLocaleString('ko-KR')+esc(unit);
+  const metrics=(p,now)=>Object.values(p.metrics||{}).map(m=>({...m,...Tracks.metricSummary(m,now)}))
+    .filter(m=>m.date);
+  const metricButton=p=>button('metrics','수치 기록','Pencil','more',p.id,14);
+  const openItem=p=>button('edit',esc(p.title),null,'work-title',p.id);
+  const latest=p=>p.events.map(e=>e.date).sort().at(-1)||'';
+  function filters(labels,list,group,resolve) {
+    return `<div class="work-tabs">${Object.entries({all:'전체',...labels}).map(([key,name])=>{
+      const count=key==='all'?list.length:list.filter(p=>resolve(p)===key).length;
+      return `<button data-act="group" data-id="${key}" aria-pressed="${(group||'all')===key}">${name} <span>${count}</span></button>`;
+    }).join('')}</div>`;
+  }
+  function metricRow(m) {
+    const recent=m.points.slice(-12);
+    const values=recent.map(([,n])=>n), min=Math.min(...values), span=Math.max(...values)-min;
+    const graph=span?`<svg class="sparkline" viewBox="0 0 104 32" aria-hidden="true">
+      <polyline points="${values.map((n,i)=>`${2+100*i/(values.length-1)},${30-28*(n-min)/span}`).join(' ')}"/></svg>`:'';
+    const stat=(label,n,delta=true)=>`<span><small>${label}</small><strong>${amount(n,m.unit,delta)}</strong></span>`;
+    const history=m.points.slice().reverse().map(([d,n])=>`<li><time>${d}</time> ${amount(n,m.unit)}</li>`).join('');
+    return `<details class="metric-line"><summary><b>${esc(m.label)}<small>${md(m.date)} 기준</small></b>${graph}
+      ${stat(Tracks.metricKinds[m.kind],m.total,false)}${stat('이번 주',m.week)}${stat('이번 달',m.month)}</summary>
+      <div class="metric-history"><p>${esc(m.source)}</p><div>${stat('지난주',m.previousWeek)}${stat('지난달',m.previousMonth)}
+        ${stat('월 최고 증가'+(m.peak?' · '+m.peak.date.slice(0,7):''),m.peak?.value)}</div>
+        <ul>${history}</ul></div></details>`;
+  }
+  function ongoing(list,now) {
+    const items=list.filter(isType('ongoing')).sort((a,b)=>Number(a.status==='done')-Number(b.status==='done') ||
+      Number(!!b.metrics)-Number(!!a.metrics) || latest(b).localeCompare(latest(a)));
+    const rows=items.map(p=>{
+      const figures=metrics(p,now);
+      const dated=p.steps.filter(s=>s.date&&!s.done).sort((a,b)=>a.date.localeCompare(b.date));
+      const scheduled=dated.map(s=>`<li><time>${md(s.date)} ${s.time||''}</time><b>${Tracks.dateKinds[s.kind]}</b>${esc(s.text)}</li>`).join('');
+      return `<section class="panel work-item ${p.track}"><div class="panel-head"><h2><i class="dot"></i>${openItem(p)}</h2>${metricButton(p)}</div>
+        <p>${names[p.track]} · ${Tracks.phases[Tracks.phase(p)]} · ${esc(p.focus)}</p>
+        ${figures.map(metricRow).join('')||`<p class="work-muted">${esc(p.events[0]?.text||'확인된 성과가 생기면 이곳에 누적됩니다.')}</p>`}
+        ${scheduled?`<details class="work-schedule"><summary>예정·미확인 일정 <em>${dated.length}</em></summary><ul>${scheduled}</ul></details>`:''}
+        </section>`;
+    }).join('');
+    return `<p class="work-note">기준일별 누적값을 비교합니다. 이번 주는 월요일부터, 이번 달은 1일부터의 변화입니다. 비교 기록이 없으면 —로 표시합니다. 수치를 누르면 이전 기록과 출처가 열립니다.</p>${rows||empty('등록된 지속 활동이 없습니다.')}`;
+  }
+  function opportunity(list,ui,compact=false) {
+    const items=list.filter(isType('opportunity'));
+    const rank=p=>Object.keys(Tracks.stages).indexOf(Tracks.stage(p));
+    const open=items.filter(p=>Tracks.stage(p)!=='closed' && p.status!=='done');
+    const group=compact?'all':ui.group||'all';
+    const visible=(compact?open:items).filter(p=>group==='all'||Tracks.stage(p)===group);
+    const next=p=>p.steps.filter(s=>!s.done && s.date).sort((a,b)=>a.date.localeCompare(b.date))[0];
+    const rows=visible.sort((a,b)=>(next(a)?.date||'9999').localeCompare(next(b)?.date||'9999')||rank(b)-rank(a))
+      .slice(0,compact?4:undefined).map(p=>{
+        const s=next(p), stage=Tracks.stage(p);
+        return `<div class="chance"><span class="stage ${stage}">${Tracks.stages[stage]}</span>
+          <div>${openItem(p)}<small>${esc(p.focus)}</small>
+          ${compact?'':`<p>${esc(s?.text||p.steps.find(item=>!item.done)?.text||p.events[0]?.text||'')}</p>`}</div>
+          <div class="when">${s?`<time>${md(s.date)} ${s.time||''} ${Tracks.dateKinds[s.kind]}</time>`:''}
+          ${p.url?`<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(p.title)} 바로가기">${icon('ExternalLink',16)}</a>`:''}
+          ${compact?'':metricButton(p)}</div></div>`;
+      }).join('');
+    return `<section class="panel chances">${compact?
+      `<div class="panel-head"><h2>기회 추적 <em>${open.length}</em></h2>${sectionLink('전체 보기','opportunity')}</div>`:
+      filters(Tracks.stages,items,group,Tracks.stage)}${rows||empty('해당 단계의 기회가 없습니다.')}</section>`;
+  }
+  function gains(list,now) {
+    const all=list.flatMap(p=>metrics(p,now).map(m=>({p,m})));
+    const totals=['income','benefit'].map(kind=>{
+      const entries=all.filter(x=>x.m.kind===kind);
+      const total=entries.length?amount(entries.reduce((n,x)=>n+x.m.total,0),'원'):'금액 미확인';
+      return `<section class="panel money-total"><h2>${kind==='income'?'누적 실수령액':'받은 혜택'}</h2><strong>${total}</strong>
+        ${entries.map(({p,m})=>`<div>${openItem(p)}<b>${amount(m.total,m.unit)}</b></div>`).join('')}</section>`;
+    }).join('');
+    const ledger=list.filter(p=>p.metrics).map(p=>`<section class="panel work-item">
+      <div class="panel-head"><h2>${openItem(p)}</h2>${metricButton(p)}</div>${metrics(p,now).map(metricRow).join('')}</section>`).join('');
+    return `<div class="pair">${totals}</div><p class="work-note">확인된 원화 수령액과 혜택을 따로 집계합니다. 예상 보상과 공고 단가는 제외합니다. 각 지표를 펼치면 출처와 기준일을 볼 수 있습니다.</p>
+      <details class="panel metric-picker"><summary>항목별 수치 기록하기</summary>
+        <div class="axis-list">${list.map(p=>button('metrics',esc(p.title),null,'',p.id)).join('')}</div></details>
+      ${ledger||empty('확인된 수치가 없습니다.')}`;
+  }
+  function overviewLinks(items) {
+    const links=Object.entries(Tracks.workTypes).map(([key,label])=>{
+      const count=items.filter(isType(key)).length;
+      const page=key==='project'?'road':key;
+      return button('page',`<span>${label}</span><b>${count}</b>${icon('ChevronRight',15)}`,pages[page][1],key,page);
+    }).join('');
+    return `<nav class="work-links" aria-label="관리 방식">${links}</nav>`;
+  }
+  function highlights(data,ui) {
+    const entries=data.filter(isType('ongoing')).flatMap(p=>metrics(p,ui.now).slice(0,1).map(m=>({p,m})))
+      .sort((a,b)=>Number(b.m.week!=null)-Number(a.m.week!=null)||Number(b.m.kind==='count')-Number(a.m.kind==='count'));
+    const preview=entries.slice(0,5).map(({p,m})=>`<button data-act="edit" data-id="${p.id}">
+      <span>${esc(p.title)}<small>${esc(m.label)} · ${md(m.date)} 기준</small></span>
+      <b>${amount(m.total,m.unit)}<small>${m.week==null?'':'이번 주 '+amount(m.week,m.unit,true)}</small></b></button>`).join('');
+    return `<div class="pair work-pair"><section class="panel work-highlights"><div class="panel-head">
+      <h2>지속 활동 성과</h2>${sectionLink('전체 기록','ongoing')}</div>${preview||empty('확인된 수치가 없습니다.')}
+      ${sectionLink('수익과 성과 보기','gains')}</section>${opportunity(data,ui,true)}</div>`;
+  }
+  function archive(list) {
+    const done=list.filter(p=>p.status==='done').sort((a,b)=>latest(b).localeCompare(latest(a)));
+    return `<section class="panel list"><div class="panel-head"><h2>완료한 항목 <em>${done.length}</em></h2>
+      <a class="more" href="./studio/">개인 작업실 ${icon('ArrowUpRight',15)}</a></div>${results(done)}</section>`;
+  }
+  function weeklyMetrics(items,ui) {
+    const end=add(ui.week,6);
+    if (ui.week>ui.now) return '';
+    const figures=items.flatMap(p=>metrics(p,end<ui.now?end:ui.now).filter(m=>m.date>=ui.week)
+      .map(m=>`<button data-act="edit" data-id="${p.id}">
+        <span>${esc(p.title)}<small>${esc(m.label)} · ${md(m.date)} 기준</small></span>
+        <b>${amount(m.total,m.unit)}<small>주간 변화 ${amount(m.week,m.unit,true)}</small></b></button>`));
+    return figures.length?`<section class="panel work-highlights"><details><summary>이 주의 누적 성과 <em>${figures.length}</em></summary>${figures.join('')}</details></section>`:'';
+  }
   function page(doc, ui) {
     const data = doc.projects;
     const list = select(data, ui.track);
     if (ui.page === 'home') {
       return title('나의 현황판', `<span class="date">${icon('CalendarDays',17)}${dateLabel(ui.now)}</span>`) +
-          agendaPanel(data,ui) + directionPanel(doc,ui.now) +
+          overviewLinks(data) + agendaPanel(data,ui) + highlights(data,ui) + directionPanel(doc,ui.now) +
           `<div class="pair">${Object.keys(names).map(id => landscape(data,id)).join('')}</div>` +
         history(data,true);
     }
-    if (ui.page === 'week') return title('주간 회고', rangeTools(ui.week,7,'week')) + weekly(doc,ui);
+    if (ui.page === 'week') return title('주간 회고', rangeTools(ui.week,7,'week')) + weeklyMetrics(data,ui) + weekly(doc,ui);
     const heading = title(pages[ui.page][0], trackSelect(ui.track));
-    if (ui.page === 'road') return heading + timeline(list,ui,false,data) + upcoming(list,false);
+    if (ui.page === 'road') {
+      const projects=list.filter(isType('project'));
+      return heading + timeline(projects,ui,false,data) + upcoming(projects,false);
+    }
+    if (ui.page === 'ongoing') return heading + ongoing(list,ui.now);
+    if (ui.page === 'opportunity') return heading + opportunity(list,ui);
+    if (ui.page === 'gains') return heading + gains(list,ui.now);
+    if (ui.page === 'archive') return heading + archive(list);
     if (ui.page === 'log') return heading + history(list,false);
-    return heading + board(list,data);
+    const visible=ui.group && ui.group!=='all'?list.filter(isType(ui.group)):list;
+    return heading + filters(Tracks.workTypes,list,ui.group,Tracks.workType) + board(visible,data);
   }
 
   const dialog = (caption, contents) => `<div class="dialog-head"><h2 id="dialogTitle">${caption}</h2>${tool('close','닫기','X', '', 21)}</div>${contents}`;
@@ -294,6 +415,9 @@ const Views = (() => {
       ${tool('remove-step',name + ' 삭제','X','',16)}${schedule}</div>`;
   }
   function editor(p, projects) {
+    const autoType = Tracks.workType({...p, workType:undefined});
+    const opportunity = Tracks.workType(p) === 'opportunity';
+    const autoStage = Tracks.stage({...p, workType:'opportunity', stage:undefined});
     const prior = projects.filter(item => item.id !== p.id).map(item =>
       [item.id, states[item.status] + ' · ' + item.title]);
     const link = p.url ? `<a class="out" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">관련 링크 열기 ${icon('ExternalLink',14)}</a>` : '';
@@ -301,6 +425,12 @@ const Views = (() => {
     return dialog(p.id ? '프로젝트 상세' : '프로젝트 추가', `<form id="editor" data-id="${p.id}">
       <div class="fields">
         ${field('프로젝트 이름', 'title', p.title, 'maxlength="70" placeholder="프로젝트 이름" required')}
+        <label>관리 방식<select name="workType">
+          <option value="">자동 분류 · ${Tracks.workTypes[autoType]}</option>
+          ${options(Tracks.workTypes,p.workType)}</select></label>
+        <label ${opportunity ? '' : 'hidden'}>기회 단계<select name="stage">
+          <option value="">자동 분류 · ${Tracks.stages[autoStage]}</option>
+          ${options(Tracks.stages,p.stage)}</select></label>
         <div class="two"><label>트랙<select name="track">${options(names,p.track)}</select></label>
           <label>상태<select name="status">${options(Tracks.phases,Tracks.phase(p))}</select></label></div>
         <label>장기 방향<select name="direction">
