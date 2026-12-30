@@ -179,12 +179,28 @@ const Tracks = (() => {
       return new Set(ids).size===ids.length;
     });
   }
+  const businessPaths = {product:'서비스·제품',service:'외주·유료 작업',media:'콘텐츠·광고',support:'간접 기회',other:'매출 외 활동'};
+  const moneyValue = n => Number.isSafeInteger(n) && n>=0 && n<=1e12;
+  function validBusiness(b) {
+    return record(b) && typeof b.path==='string' && Object.hasOwn(businessPaths,b.path) &&
+      [b.risk,b.upside].every(n=>[1,2,3].includes(n)) && nonempty(b.reason,180) && nonempty(b.next,180) &&
+      (b.reviewed===undefined || validDate(b.reviewed)) &&
+      (b.price===undefined && b.units===undefined ||
+        moneyValue(b.price) && b.price>0 && Number.isInteger(b.units) && b.units>0 && moneyValue(b.price*b.units));
+  }
+  function validSales(sales) {
+    return record(sales) && Object.entries(sales).every(([month,m])=>
+      validDate(month+'-01') && record(m) && moneyValue(m.amount) &&
+      (m.cost===undefined || moneyValue(m.cost)) && nonempty(m.source,100) && typeof m.manual==='boolean');
+  }
   function validProject(p) {
     return p && isText(p.id, 50) && /^[\w-]+$/.test(p.id) &&
       keys(names).includes(p.track) && keys(states).includes(p.status) &&
       keys(groups).includes(p.category) && nonempty(p.title, 70) && nonempty(p.focus, 40) &&
       validDate(p.start) && validDate(p.end) && p.start <= p.end && typeof p.tentative === 'boolean' &&
       validURL(p.url) && isText(p.notes, 6000) &&
+      [p.business,p.manualBusiness].every(b=>b===undefined || validBusiness(b)) &&
+      (p.sales===undefined || validSales(p.sales)) &&
       [p.direction,p.inferred].every(k => k === undefined || keys(directions).includes(k)) &&
       [p.workType,p.inferredType].every(k=>k===undefined || keys(workTypes).includes(k)) &&
       [p.stage,p.inferredStage].every(k=>k===undefined || keys(stages).includes(k)) &&
@@ -210,6 +226,7 @@ const Tracks = (() => {
         !uniqueApplications(doc.projects) ||
         (doc.reports !== undefined && (!doc.reports || typeof doc.reports !== 'object' || Array.isArray(doc.reports) ||
           !Object.entries(doc.reports).every(([date,r]) => validDate(date) && r &&
+            (r.revenue===undefined || nonempty(r.revenue,800)) &&
             ['trend','results','care','reuse'].every(k => nonempty(r[k],800))))) ||
         !doc.weeks || typeof doc.weeks !== 'object' || Array.isArray(doc.weeks) ||
         !Object.entries(doc.weeks).every(([d, w]) => validDate(d) && d === monday(d) &&
@@ -309,6 +326,7 @@ const Tracks = (() => {
     return validate({ ...current, projects: [...current.projects, ...extras] });
   }
   return { names, states, groups, today, add, days, monday, md, dateLabel, validURL,
+    businessPaths,validBusiness,validSales,
     directions, phases, direction, phase, lane, overview, clock, dateKinds, agenda,
     workTypes, workType, stages, stage, areas, area, applicationKinds, sourceLabels,
     metricKinds, recordMetric, metricSummary, experienceTypes, receipts,

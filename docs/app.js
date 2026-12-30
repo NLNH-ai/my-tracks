@@ -141,7 +141,7 @@
         document.body.classList.remove('locked');
         state = '동기화됨';
         const entry=location.hash.match(/^#opportunity(?:\/(platform|research|other))?$/);
-        const view=['#gains','#applications'].includes(location.hash)?location.hash.slice(1):'home';
+        const view=['#gains','#applications','#revenue'].includes(location.hash)?location.hash.slice(1):'home';
         navigate(entry?'opportunity':view,'all',entry?.[1]);
       }
     });
@@ -260,7 +260,9 @@
     ui.group = 'all';
     ui.offerQuery = '';
     ui.area = area;
-    const bookmark=['opportunity','gains','applications'];
+    ui.revenueMonth = '';
+    ui.revenueFilter = '';
+    const bookmark=['opportunity','gains','applications','revenue'];
     if (bookmark.includes(page)||bookmark.includes(location.hash.slice(1).split('/')[0])) {
       const hash=bookmark.includes(page)?'#'+page+(page==='opportunity' && area!=='all'?'/'+area:''):'';
       history.replaceState(null,'',location.pathname+location.search+hash);
@@ -379,6 +381,12 @@
     filter: id => { ui.track = id; render(); },
     group: id => { ui.group=id; render(); },
     area: id => navigate('opportunity',ui.track,id),
+    salesMonth: id => { ui.revenueMonth=id; render(); },
+    salesFilter: id => { ui.revenueFilter=ui.revenueFilter===id?'':id; render(); },
+    salesEdit(id) {
+      const p=find(id);
+      if (p && !modal.open) show(Revenue.form(p,ui.revenueMonth||today().slice(0,7)));
+    },
     metrics(id) {
       const p=find(id);
       if (!p || modal.open) return;
@@ -472,6 +480,14 @@
   document.addEventListener('submit', event => {
     event.preventDefault();
     if (event.target.id === 'editor') saveEditor(event.target);
+    if (event.target.id === 'sales-form') {
+      const form=event.target, p=find(form.dataset.id);
+      try {
+        const next=Revenue.save(p,form.dataset.month,Object.fromEntries(new FormData(form)));
+        if (JSON.stringify(p)===JSON.stringify(next)) return close(true);
+        update(next,form.dataset.month+' 수익화 기록 수정');
+      } catch(error) { toast(error.message); }
+    }
     if (event.target.id === 'metric-form') {
       const p=find(event.target.dataset.id);
       try {
@@ -483,12 +499,18 @@
     if (event.target.id === 'week-form') saveWeek();
   });
   document.addEventListener('input', event => {
+    if (event.target.id==='sales-query') {
+      const term=event.target.value.trim().toLowerCase();
+      const entries=[...document.querySelectorAll('.rev-item')];
+      for (const el of entries) el.hidden=!el.querySelector('summary strong').textContent.toLowerCase().includes(term);
+      $('#sales-empty').hidden=entries.some(el=>!el.hidden);
+    }
     if (event.target.id==='offer-query') {
       ui.offerQuery=event.target.value;
       filterOffers();
     }
     if (event.target.id === 'query') $('#results').innerHTML = Views.results(select(doc.projects,'all',event.target.value));
-    if (event.target.closest('#editor, #metric-form')) editDirty = true;
+    if (event.target.closest('#editor, #metric-form, #sales-form')) editDirty = true;
     if (event.target.closest('#week-form')) weekDirty = true;
   });
   document.addEventListener('input', event => {

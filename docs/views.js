@@ -6,6 +6,7 @@ const Views = (() => {
     home: ['현황판', 'LayoutDashboard'], road: ['프로젝트 로드맵', 'ChartNoAxesGantt'],
     ongoing: ['지속 활동','Footprints'], opportunity: ['기회 추적','Compass'],
     applications: ['지원·응모 내역','BookOpenText'],
+    revenue: ['수익화 로드맵','Flag'],
     gains: ['수익과 성과','Trophy'], week: ['주간 회고','NotebookPen'],
     board: ['전체 보드','Kanban'], archive: ['완료 보관함','Archive'], log: ['활동 기록','History']
   };
@@ -451,6 +452,7 @@ const Views = (() => {
     }
     if (ui.page === 'week') return title('주간 회고', rangeTools(ui.week,7,'week')) + weeklyMetrics(data,ui) + weekly(doc,ui);
     const heading = title(pages[ui.page][0], trackSelect(ui.track));
+    if (ui.page === 'revenue') return heading + Revenue.page(data,list,ui,{esc,button,empty},doc.reports);
     if (ui.page === 'road') {
       const projects=list.filter(isType('project'));
       return heading + timeline(projects,ui,false,data) + upcoming(projects,false);
@@ -458,7 +460,7 @@ const Views = (() => {
     if (ui.page === 'ongoing') return heading + ongoing(list,ui.now);
     if (ui.page === 'applications') return heading + applications(list,ui,data);
     if (ui.page === 'opportunity') return heading + `<div class="offer-shortcut">${sectionLink('지원·응모 내역과 예상 보상 보기','applications')}</div>` + opportunity(list,ui);
-    if (ui.page === 'gains') return heading + gains(list,ui.now);
+    if (ui.page === 'gains') return heading + `<div class="offer-shortcut">${sectionLink('월매출 목표와 수익화 로드맵 보기','revenue')}</div>` + gains(list,ui.now);
     if (ui.page === 'archive') return heading + archive(list);
     if (ui.page === 'log') return heading + history(list,false);
     const visible=ui.group && ui.group!=='all'?list.filter(isType(ui.group)):list;
