@@ -82,6 +82,53 @@ const Revenue = (() => {
       </div><div class="actions"><button type="button" data-act="close" class="outline">취소</button><button type="submit" class="primary">저장</button></div></form>`;
   }
 
+  // Keep the global order when changing tracks. A new item waits for the next review.
+  const rank=p=>p.salesPriority?.rank??Number.MAX_SAFE_INTEGER;
+  const group=p=>p.salesPriority?.group||'pending';
+  const byRank=(a,b)=>rank(a)-rank(b)||a.title.localeCompare(b.title,'ko');
+  function priorities(list,ui,{esc,button,empty}){
+    const sorted=[...list].sort(byRank);
+    const labels={all:'전체',...Tracks.salesGroups};
+    if (sorted.some(p=>!p.salesPriority)) labels.pending='검토 전';
+    const filter=Object.hasOwn(labels,ui.priorityGroup)?ui.priorityGroup:'all';
+    const matches=(p,key)=>key==='all'||group(p)===key;
+    const reviewed=sorted.filter(p=>p.salesPriority).map(p=>p.business?.reviewed).filter(Boolean).sort().at(-1);
+    const tabs=Object.entries(labels).map(([key,name])=>
+      `<button data-act="priorityGroup" data-id="${key}" aria-pressed="${key===filter}">${name} <b>${sorted.filter(p=>matches(p,key)).length}</b></button>`
+    ).join('');
+    const focus=sorted.filter(p=>group(p)==='focus').map(p=>{
+      const b=plan(p);
+      return `<article><small>${rank(p)}순위 · ${esc(p.title)}</small>
+        <h3>${esc(p.salesPriority.label||paths[b.path])}</h3>
+        <p>${esc(b.reason)}</p><p class="priority-next"><b>먼저</b> ${esc(b.next)}</p></article>`;
+    }).join('');
+    const rows=sorted.filter(p=>matches(p,filter)).map(p=>{
+      const b=plan(p),key=group(p),label=p.salesPriority?.label;
+      return `<details class="priority-row">
+        <summary><b class="priority-number">${p.salesPriority?rank(p):'–'}</b>
+          <span class="priority-name"><strong>${esc(p.title)}</strong><small>${Tracks.names[p.track]} · ${Tracks.phases[Tracks.phase(p)]}</small></span>
+          <span class="priority-state ${key}">${labels[key]}</span>
+          <span class="priority-move">${label?`<b>${esc(label)}</b> `:''}${esc(b.next)}</span></summary>
+        <div class="rev-detail"><b>판단 근거</b><p>${esc(b.reason)}</p>
+          <small>${paths[b.path]} · 리스크 ${levels[b.risk]} · 수익 잠재력 ${levels[b.upside]}${p.manualBusiness?' · 직접 분류':''}</small>
+          <div>${button('edit','프로젝트 열기',null,'outline',p.id)}
+            ${button('salesEdit','매출·분류 수정',null,'outline',p.id)}</div></div>
+      </details>`;
+    }).join('');
+    return `<div class="rev priorities">
+      <section class="rev-goal priority-plan">
+        <div class="rev-line"><h2>월매출 1,000만 원 · 지금 집중</h2>
+          ${button('page','수익화 로드맵 →',null,'priority-link','revenue')}</div>
+        ${focus?`<div class="priority-focus">${focus}</div>`:'<p>이 트랙에서 집중 대상으로 정한 활동은 아직 없습니다.</p>'}
+      </section>
+      <section class="panel"><div class="rev-line"><h2>활동별 추천 순서 <em id="priority-total" aria-live="polite"></em></h2>
+        <input type="search" id="priority-query" aria-label="활동과 판단 근거 검색" placeholder="활동·근거·다음 행동 검색" value="${esc(ui.priorityQuery)}"></div>
+        <p class="priority-caption">유료 고객에 가까운 정도, 반복 판매 가능성, 필요한 시간과 비용을 비교했습니다. ${reviewed?'분석 '+reviewed:''}</p>
+        <div class="rev-filters priority-tabs">${tabs}</div>
+        <p class="priority-caption">전체 트랙 기준 순위입니다. 활동을 누르면 판단 근거가 열립니다. 기존 마감과 진행 상태는 그대로 유지합니다.</p>
+        ${rows}<div id="priority-empty" ${rows?'hidden':''}>${empty('조건에 맞는 활동이 없습니다.')}</div></section></div>`;
+  }
+
   function page(all,list,ui,{esc,button,empty},reports={}){
     const month=ui.revenueMonth||ui.now.slice(0,7),filter=ui.revenueFilter||'';
     const m=summary(all,month),prior=summary(all,shift(month,-1));
@@ -97,10 +144,12 @@ const Revenue = (() => {
     const matches=({b,sale},key)=>!key||key==='sales'&&sale||b.path===key||key===b.risk+'-'+b.upside;
     const choice=(key,label,cls='')=>`<button class="${cls}" data-act="salesFilter" data-id="${key}" aria-pressed="${key===filter}">${label}<b>${rows.filter(r=>matches(r,key)).length}</b></button>`;
     const selected=rows.filter(r=>matches(r,filter)).sort((x,y)=>
+      rank(x.p)-rank(y.p)||
       (y.sale?.amount??-1)-(x.sale?.amount??-1)||Number(!!y.b.units)-Number(!!x.b.units)||
       Number(direct(y.b))-Number(direct(x.b))||Number(x.p.status==='done')-Number(y.p.status==='done')||
       y.b.upside-x.b.upside||x.b.risk-y.b.risk||x.p.title.localeCompare(y.p.title,'ko'));
-    const row=({p,b,sale})=>`<details class="rev-item"><summary><span><small>${paths[b.path]} · ${Tracks.names[p.track]}</small><strong>${esc(p.title)}</strong></span>
+    const badge=p=>p.salesPriority?`${rank(p)}순위 · ${Tracks.salesGroups[group(p)]} · `:'';
+    const row=({p,b,sale})=>`<details class="rev-item"><summary><span><small>${badge(p)}${paths[b.path]} · ${Tracks.names[p.track]}</small><strong>${esc(p.title)}</strong></span>
       <span class="rev-tags"><i>리스크 ${levels[b.risk]}</i><i>잠재력 ${levels[b.upside]}</i></span><b>${sale?won(sale.amount):'미확인'}</b></summary>
       <div class="rev-detail"><small>${p.manualBusiness?'직접 분류':p.business?.reviewed?'분석 '+p.business.reviewed:'자동 추정'}</small>
       <p>${esc(b.reason)}</p><p><b>다음 행동</b>　${esc(b.next)}</p>
@@ -115,15 +164,16 @@ const Revenue = (() => {
        <div class="rev-stats"><span>목표까지<b>${m.count?won(m.remaining):'미확인'}</b></span><span>전월 매출<b>${prior.count?compact(prior.amount):'미확인'}</b></span>
        <span>직접비 차감 후<b>${m.cost===null?'비용 미확인':won(m.amount-m.cost)}</b></span></div>
       </section>
-      <section class="panel rev-box"><div class="rev-line"><h2>월매출 단계</h2><small>마지막 분석 ${reviewed||'대기 중'}</small></div>
+      <section class="panel rev-box"><div class="rev-line"><h2>월매출 단계</h2>${button('page','전체 '+all.length+'개 매출 우선순위 →',null,'more','priorities')}</div>
+       <small>마지막 분석 ${reviewed||'대기 중'}</small>
        <div class="rev-miles">${[[100000,'첫 유료 고객'],[1000000,'반복 주문 검증'],[5000000,'이익 남는 경로 확대'],[goal,'재구매와 유지율 관리']].map(([n,text],i,a)=>
         `<div class="${m.count&&m.amount>=n?'hit':!i||m.amount>=a[i-1][0]?'next':''}"><b>${compact(n)}</b><small>${text}</small></div>`).join('')}</div>
        <small>환불 차감 후 확인된 매출만 합산합니다. 급여·지원금·상금·설문 보상·예상액은 제외합니다. 직접비에는 수수료와 AI 사용료 등을 포함합니다.</small>
       </section>
       <section class="panel rev-box">
         <div class="rev-line"><h2>목표 구성안</h2><b>${sum?compact(sum):'설정 전'}</b></div>
-        <small>현재 단가와 수량을 가정한 전체 트랙의 월 목표입니다. 실제 매출과 별도로 관리합니다.</small>
-        ${forecast.map(({p,b})=>`<button class="rev-case" data-act="salesEdit" data-id="${p.id}"><span><strong>${esc(p.title)}</strong><small>리스크 ${levels[b.risk]} · 잠재력 ${levels[b.upside]} · 월매출 ${p.sales?.[month]?compact(p.sales[month].amount):'미확인'}</small><small>${esc(b.next)}</small></span>
+        <small>기존 단가와 수량을 가정한 전체 트랙의 시나리오입니다. 보류한 가정도 포함하며 실행 순서와 실제 매출은 별도로 관리합니다.</small>
+        ${forecast.map(({p,b})=>`<button class="rev-case" data-act="salesEdit" data-id="${p.id}"><span><strong>${esc(p.title)}</strong><small>${badge(p)}리스크 ${levels[b.risk]} · 잠재력 ${levels[b.upside]} · 월매출 ${p.sales?.[month]?compact(p.sales[month].amount):'미확인'}</small><small>${esc(b.next)}</small></span>
         <span>${compact(b.price)} × ${b.units.toLocaleString('ko-KR')}<b>${compact(b.price*b.units)}</b></span></button>`).join('')||'<p>아래 프로젝트에서 목표 단가와 월 수량을 설정하세요.</p>'}
         ${sum&&sum!==goal?`<small>목표 대비 ${compact(Math.abs(goal-sum))} ${goal>sum?'미배분':'초과'}</small>`:''}
       </section>
@@ -138,6 +188,6 @@ const Revenue = (() => {
       <div class="rev-line"><h2>프로젝트별 분석 · ${selected.length}</h2><input id="sales-query" type="search" placeholder="프로젝트 검색" aria-label="수익화 프로젝트 검색"></div>
       ${selected.map(row).join('')}<div id="sales-empty" ${selected.length?'hidden':''}>${empty('조건에 맞는 프로젝트가 없습니다.')}</div></section></div>`;
   }
-  return {infer,plan,summary,save,page,form};
+  return {infer,plan,summary,save,page,form,priorities};
 })();
 if(typeof module!=='undefined')module.exports=Revenue;

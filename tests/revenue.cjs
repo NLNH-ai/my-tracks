@@ -11,6 +11,66 @@ const p={id:'product',title:'테스트 <제품>',category:'AI 서비스',focus:'
 const month='2026-12';
 const input={...R.plan(p),amount:'1200000',cost:'50000',source:'판매 내역'};
 const doc=item=>({type:'my-tracks-v1',projects:[item],weeks:{}});
+const ranked=(id,rank,group,track='online')=>({...p,id,track,title:'항목 '+id,
+  business:{...R.infer(p),reviewed:'2026-12-27',reason:'가격 <비교>',next:'고객 문의 확인'},
+  salesPriority:{group,rank,label:'제안 <샘플>'}});
+
+test('sales priorities use the full board order independently of work status and paused steps',()=>{
+  const a={...ranked('one',1,'focus'),status:'done'},b=ranked('two',2,'test');
+  for(const patch of [{rank:0},{rank:1.5},{rank:501},{group:'constructor'},{label:' '},{label:'x'.repeat(51)}]){
+    assert.throws(()=>Tracks.validate(doc({...b,salesPriority:{...b.salesPriority,...patch}})));
+  }
+  const paused={...a,steps:[{done:false,text:'할 일',resume:{kind:'hold',point:'대기',date:'2026-12-26',priority:{rank:9,action:'later',why:'별도 기준'}}}]};
+  const saved=R.save(paused,month,{...input,next:'새로운 행동'});
+  Tracks.validate(doc(saved));
+  assert.deepEqual(saved.salesPriority,a.salesPriority);
+  assert.deepEqual(saved.steps,paused.steps);
+  const list=[p,b,saved],helpers={esc:s=>String(s??'').replaceAll('<','&lt;'),button:()=>'',empty:()=>''};
+  const html=R.priorities(list,{},helpers);
+  assert.match(html,/새로운 행동/);
+  assert.match(html,/검토 전/);
+  assert.doesNotMatch(html,/<샘플>|<비교>/);
+  assert.ok(html.indexOf('항목 one')<html.indexOf('항목 two'));
+  assert.equal(list[0],p);
+  const filtered=R.priorities([b],{priorityGroup:'test'},helpers);
+  assert.match(filtered,/priority-number">2</);
+  assert.doesNotMatch(filtered,/항목 one/);
+  assert.match(R.priorities([],{priorityGroup:'pending'},helpers),/priority-empty/);
+});
+
+test('176 activities on phone and PC show global ranks, searchable groups and unranked additions behind PIN',async t=>{
+  const browser=await startBrowser(t); if(!browser)return;
+  const groups=['focus','test','keep','hold','outside'];
+  const extras=Array.from({length:175},(_,i)=>ranked('row-'+(i+1),i+1,groups[i<2?0:1+(i%4)],i%2?'life':'online'));
+  const server=await fixture(extras.reverse()),errors=[];
+  for (const width of [1280,360]){
+    const page=await openBoard(browser,server,width,errors,'#priorities');
+    await page.locator('.priority-plan').waitFor();
+    assert.equal(await page.locator('.priority-row').count(),176);
+    assert.equal(await page.locator('.priority-focus article').count(),2);
+    assert.equal(await page.locator('.priority-row .priority-number').first().innerText(),'1');
+    const group=key=>page.locator('[data-act=priorityGroup][data-id="'+key+'"]');
+    await group('focus').click();
+    assert.equal(await page.locator('.priority-row').count(),2);
+    await page.locator('#priority-query').fill('ROW-2');
+    assert.equal(await page.locator('.priority-row:visible').count(),1);
+    await page.locator('[data-act=filter][data-id=online]').click();
+    assert.ok(await page.locator('#priority-empty').isVisible());
+    await page.locator('[data-act=filter][data-id=life]').click();
+    await page.locator('.priority-row summary').click();
+    assert.equal(await page.locator('.priority-number').innerText(),'2');
+    assert.match(await page.locator('.priority-row').innerText(),/가격 <비교>/);
+    assert.ok(await page.locator('#main').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await page.locator('.priority-plan [data-id=revenue]').click();
+    await page.locator('.rev-goal').waitFor();
+    assert.match(await page.locator('.rev-item summary').first().innerText(),/1순위/);
+    await page.locator('#main [data-id=priorities]').click();
+    await group('pending').click();
+    assert.equal(await page.locator('.priority-row').count(),1);
+    await page.context().close();
+  }
+  assert.deepEqual(errors,[]);
+});
 test('new projects, non-sales and indirect work get separate plans',()=>{
   for (const [title,key] of [['시범 SaaS','product'],['입사 지원','other'],['외주 제작','service'],['AI 공모전','support'],['설문 참여','other']]){
     const b=R.infer({...p,title});

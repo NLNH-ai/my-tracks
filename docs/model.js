@@ -180,6 +180,12 @@ const Tracks = (() => {
     });
   }
   const businessPaths = {product:'서비스·제품',service:'외주·유료 작업',media:'콘텐츠·광고',support:'간접 기회',other:'매출 외 활동'};
+  const salesGroups = {focus:'지금 집중',test:'조건부 검증',keep:'유지·재사용',hold:'추가 투자 보류',outside:'매출 외'};
+  function validSalesPriority(v) {
+    return record(v) && Number.isSafeInteger(v.rank) && v.rank>0 && v.rank<=500 &&
+      typeof v.group==='string' && Object.hasOwn(salesGroups,v.group) &&
+      (v.label===undefined || nonempty(v.label,50));
+  }
   const moneyValue = n => Number.isSafeInteger(n) && n>=0 && n<=1e12;
   function validBusiness(b) {
     return record(b) && typeof b.path==='string' && Object.hasOwn(businessPaths,b.path) &&
@@ -200,6 +206,7 @@ const Tracks = (() => {
       validDate(p.start) && validDate(p.end) && p.start <= p.end && typeof p.tentative === 'boolean' &&
       validURL(p.url) && isText(p.notes, 6000) &&
       [p.business,p.manualBusiness].every(b=>b===undefined || validBusiness(b)) &&
+      (p.salesPriority===undefined || validSalesPriority(p.salesPriority)) &&
       (p.sales===undefined || validSales(p.sales)) &&
       [p.direction,p.inferred].every(k => k === undefined || keys(directions).includes(k)) &&
       [p.workType,p.inferredType].every(k=>k===undefined || keys(workTypes).includes(k)) &&
@@ -333,7 +340,7 @@ const Tracks = (() => {
     return validate({ ...current, projects: [...current.projects, ...extras] });
   }
   return { names, states, groups, today, add, days, monday, md, dateLabel, validURL,
-    businessPaths,validBusiness,validSales,
+    businessPaths,salesGroups,validBusiness,validSales,
     directions, phases, direction, phase, lane, overview, clock, dateKinds, agenda,
     workTypes, workType, stages, stage, areas, area, applicationKinds, sourceLabels,
     metricKinds, recordMetric, metricSummary, experienceTypes, receipts,

@@ -8,6 +8,7 @@
   let state = '동기화 중', saving = false, checking = false;
   let weekDirty = false, editDirty = false, toastTimer;
   const narrow = matchMedia('(max-width: 900px)');
+  const bookmark = ['opportunity','gains','applications','revenue','resume','priorities'];
 
   function warn(text) {
     $('#warning').textContent = text;
@@ -52,6 +53,18 @@
     $('#offer-empty').hidden=count!==0;
   }
 
+  function filterPriorities() {
+    const term=ui.priorityQuery.trim().toLocaleLowerCase();
+    let count=0;
+    for (const row of document.querySelectorAll('#main .priority-row')) {
+      const match=row.textContent.toLocaleLowerCase().includes(term);
+      row.hidden=!match;
+      if (match) count++;
+    }
+    $('#priority-total').textContent=count+'개';
+    $('#priority-empty').hidden=!!count;
+  }
+
   function render() {
     const expanded = [...document.querySelectorAll('.agenda details[open]')].map(el=>el.dataset.section);
     ui.now = today();
@@ -60,6 +73,7 @@
     $('#bar').innerHTML = Views.header(ui);
     $('#main').innerHTML = Views.page(doc,ui);
     if (ui.page==='applications') filterOffers();
+    if (ui.page==='priorities') filterPriorities();
     for (const el of document.querySelectorAll('.agenda details')) {
       if (expanded.includes(el.dataset.section)) el.open = true;
     }
@@ -141,7 +155,7 @@
         document.body.classList.remove('locked');
         state = '동기화됨';
         const entry=location.hash.match(/^#opportunity(?:\/(platform|research|other))?$/);
-        const view=['#gains','#applications','#revenue','#resume'].includes(location.hash)?location.hash.slice(1):'home';
+        const view=bookmark.includes(location.hash.slice(1))?location.hash.slice(1):'home';
         navigate(entry?'opportunity':view,'all',entry?.[1]);
       }
     });
@@ -263,7 +277,8 @@
     ui.revenueMonth = '';
     ui.revenueFilter = '';
     ui.resumeFilter='all';
-    const bookmark=['opportunity','gains','applications','revenue','resume'];
+    ui.priorityQuery='';
+    ui.priorityGroup='all';
     if (bookmark.includes(page)||bookmark.includes(location.hash.slice(1).split('/')[0])) {
       const hash=bookmark.includes(page)?'#'+page+(page==='opportunity' && area!=='all'?'/'+area:''):'';
       history.replaceState(null,'',location.pathname+location.search+hash);
@@ -396,6 +411,7 @@
     group: id => { ui.group=id; render(); },
     area: id => navigate('opportunity',ui.track,id),
     salesMonth: id => { ui.revenueMonth=id; render(); },
+    priorityGroup: id => { ui.priorityGroup=id; render(); },
     resumeFilter: id => { ui.resumeFilter=id; render(); },
     unpause(id,el) {
       const p=find(id), index=Number(el.dataset.index);
@@ -522,6 +538,10 @@
     if (event.target.id === 'week-form') saveWeek();
   });
   document.addEventListener('input', event => {
+    if (event.target.id==='priority-query') {
+      ui.priorityQuery=event.target.value;
+      filterPriorities();
+    }
     if (event.target.id==='sales-query') {
       const term=event.target.value.trim().toLowerCase();
       const entries=[...document.querySelectorAll('.rev-item')];

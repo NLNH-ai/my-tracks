@@ -7,7 +7,7 @@ const Views = (() => {
     ongoing: ['지속 활동','Footprints'], opportunity: ['기회 추적','Compass'],
     resume: ['중단·보류','Clock3'],
     applications: ['지원·응모 내역','BookOpenText'],
-    revenue: ['수익화 로드맵','Flag'],
+    priorities: ['매출 우선순위','ListTodo'], revenue: ['수익화 로드맵','Flag'],
     gains: ['수익과 성과','Trophy'], week: ['주간 회고','NotebookPen'],
     board: ['전체 보드','Kanban'], archive: ['완료 보관함','Archive'], log: ['활동 기록','History']
   };
@@ -438,7 +438,7 @@ const Views = (() => {
         <footer>${button('edit','기록 수정',null,'more',p.id)}
           <button class="more" data-act="unpause" data-id="${p.id}" data-index="${index}">목록에서 해제</button></footer>
       </article>`).join('');
-    return `${ranked?'<h2>월매출 1,000만 원 기준 추천 순서</h2>':''}<div class="resume-tabs">${tabs}</div>
+    return `${ranked?`<div class="rev-line"><h2>중단·보류 안에서의 재개 순서</h2>${sectionLink('전체 매출 우선순위','priorities')}</div>`:''}<div class="resume-tabs">${tabs}</div>
       <p class="resume-note">할 일에 중단·보류를 표시하면 여기에 모입니다. 목록에서 해제해도 할 일은 남아요.</p>
       ${cards||empty('표시할 중단·보류 기록이 없습니다.')}`;
   }
@@ -450,7 +450,8 @@ const Views = (() => {
     }).join('');
     const count=pausedSteps(items).length;
     return `<nav class="work-links" aria-label="관리 방식">${links}</nav>`+
-      (count ? `<div class="resume-jump">${sectionLink('중단·보류 '+count+'건 · 재개 방법 보기','resume')}</div>` : '');
+      `<div class="resume-jump">${sectionLink('매출 우선순위 · '+items.length+'개','priorities')}
+        ${count?sectionLink('중단·보류 '+count+'건 · 재개 방법 보기','resume'):''}</div>`;
   }
   function highlights(data,ui) {
     const entries=data.filter(isType('ongoing')).flatMap(p=>metrics(p,ui.now).slice(0,1).map(m=>({p,m})))
@@ -488,6 +489,7 @@ const Views = (() => {
     if (ui.page === 'week') return title('주간 회고', rangeTools(ui.week,7,'week')) + weeklyMetrics(data,ui) + weekly(doc,ui);
     const heading = title(pages[ui.page][0], trackSelect(ui.track));
     if (ui.page === 'resume') return heading + resumePage(list,ui.resumeFilter||'all');
+    if (ui.page === 'priorities') return heading + Revenue.priorities(list,ui,{esc,button,empty});
     if (ui.page === 'revenue') return heading + Revenue.page(data,list,ui,{esc,button,empty},doc.reports);
     if (ui.page === 'road') {
       const projects=list.filter(isType('project'));
