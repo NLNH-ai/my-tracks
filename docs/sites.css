@@ -1,0 +1,67 @@
+.site-book{container-type:inline-size}
+.site-tools{display:grid;grid-template-columns:1fr minmax(180px,36%) 136px;align-items:center;gap:10px}
+.site-tools h2 em{margin-left:5px;color:var(--blue-dark);background:#edf1ff}
+.site-tabs,.site-actions,.site-meta{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.site-tabs{margin:16px 0 10px}
+.site-tabs button{min-height:35px;background:var(--soft);color:#475771;border-radius:9px;font-size:14px;font-weight:590;padding:0 11px}
+.site-tabs b{font-size:13px;font-variant-numeric:tabular-nums}
+.site-tabs button:hover,.site-actions :is(a,button):hover,.site-address button:hover{background:#ecf0ff;color:var(--blue-dark)}
+.site-tabs [aria-pressed=true],.site-tabs [aria-pressed=true]:hover{background:var(--ink);color:white}
+.site-directory>small{display:block;margin-bottom:15px;word-break:keep-all}
+.site-row{display:grid;grid-template-columns:32px minmax(0,1fr) auto auto;gap:5px 14px;align-items:center;padding:17px 0;border-top:1px solid var(--line)}
+.site-row:last-of-type{padding-bottom:2px}
+.site-main{display:flex;align-items:center;gap:12px;min-width:0}
+.site-icon{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:12px;color:#3759d7;background:#edf1ff}
+.site-icon.studio{background:#fff3e4;color:#aa5a11}
+.site-icon.tool{background:#e6f7f3;color:#047360}
+.site-icon.work{background:#f1edfc;color:#6d4bba}
+.site-icon.demo{background:#fceaf2;color:#b23f6e}
+.site-main>div{min-width:0}
+.site-main h3,.site-row p{word-break:keep-all;overflow-wrap:anywhere}
+.site-main a{color:inherit}
+.site-main a:hover{color:var(--blue-dark);text-decoration:underline}
+.site-address{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--quiet)}
+.site-address span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.site-address button{flex:none;font-size:12px;color:var(--blue-dark);padding:4px;border-radius:5px;font-weight:600}
+.site-star{grid-column:1;grid-row:1;align-self:start;min-height:36px;font-size:23px;color:#8290a6;border-radius:8px}
+.site-star:hover{background:#fff7e8}
+.favorite .site-star{color:#cf8300}
+.site-meta{color:#53627d;font-size:13px;gap:5px 10px;white-space:nowrap}
+.site-access{padding:4px 8px;font-weight:650;border-radius:6px}
+.site-access.public{color:#087458;background:#e7f7f0}
+.site-access.private{color:#6d48ac;background:#f3edff}
+.site-access.local{color:#495775;background:#edf1f7}
+.site-access.check{color:#a54710;background:#fff1dd}
+.site-actions :is(a,button){border:1px solid var(--line);font-size:13px;border-radius:8px;font-weight:590;padding:0 10px;display:inline-flex;align-items:center;color:#3f5069;min-height:34px}
+.site-actions .site-open{color:var(--blue-dark);border-color:#d8e0ff;background:#f2f5ff}
+.site-row p{grid-column:2/-1;font-size:14px;color:#50607a;margin-left:52px;white-space:pre-line}
+#site-empty{text-align:center;padding-bottom:15px}
+#site-form .actions{position:sticky;bottom:0;padding:15px 24px;border-top:1px solid var(--line);background:#fff}
+#site-form .fields>small{margin-top:-9px}
+#site-form label{min-width:0}
+@container (max-width:1020px){
+  .site-row{grid-template-columns:32px minmax(0,1fr) auto;gap:5px 10px}
+  .site-meta{grid-column:2;padding-left:52px}
+  .site-actions{grid-column:3;grid-row:1/3;max-width:285px;justify-content:flex-end}
+  .site-row p{margin-top:3px}
+}
+@container (max-width:730px){
+  .site-tools{grid-template-columns:minmax(0,1fr) 120px}
+  .site-tools h2{grid-column:1/-1}
+  .site-tabs button{min-height:36px;font-size:13px;padding:0 9px}
+  .site-row{grid-template-columns:minmax(0,1fr) 36px;gap:8px 2px}
+  .site-icon{width:36px;height:36px}
+  .site-main{gap:9px}
+  .site-star{grid-column:2}
+  .site-meta,.site-row p,.site-actions{grid-column:1/-1;margin:0;padding:0}
+  .site-actions{grid-row:auto;order:1;max-width:none;justify-content:flex-start}
+  .site-actions :is(a,button){padding:0 9px;min-height:38px}
+  .site-address button{padding-block:6px}
+}
+@media(max-width:600px){
+  #site-form .actions{padding:12px 14px;gap:7px}
+  #site-form .actions :is(.primary,.outline){padding:0 12px}
+}
+@container (max-width:346px){
+  .site-tools{grid-template-columns:minmax(0,1fr)}
+}

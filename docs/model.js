@@ -180,6 +180,25 @@ const Tracks = (() => {
     });
   }
   const businessPaths = {product:'서비스·제품',service:'외주·유료 작업',media:'콘텐츠·광고',support:'간접 기회',other:'매출 외 활동'};
+  const siteKinds={service:'웹 서비스',tool:'도구·관리',studio:'소개·지원',work:'작품 페이지',demo:'게임·실험'};
+  const siteAccess={public:'공개',private:'접근 제한',local:'로컬',check:'확인 필요'};
+  function validSite(s) {
+    return record(s) && nonempty(s.id,60) && /^[\w-]+$/.test(s.id) && nonempty(s.title,80) &&
+      keys(siteKinds).includes(s.kind) && keys(siteAccess).includes(s.access) &&
+      [s.url,s.admin,s.repo].every(validURL) && isText(s.folder,300) && isText(s.note,400) &&
+      (s.access==='local' ? !s.url && !!s.folder.trim() : !!s.url) &&
+      (!s.checked || validDate(s.checked)) && isText(s.checked,10) &&
+      isText(s.projectId,50) && /^[\w-]*$/.test(s.projectId) &&
+      typeof s.pinned==='boolean' && typeof s.archived==='boolean';
+  }
+  function siteKey(s) {
+    return s.url ? new URL(s.url).href.replace(/\/$/,'') :
+      s.folder.replace(/\\/g,'/').replace(/\/$/,'').toLowerCase();
+  }
+  function validSites(items) {
+    return Array.isArray(items) && items.length<=500 && items.every(validSite) &&
+      new Set(items.map(s=>s.id)).size===items.length && new Set(items.map(siteKey)).size===items.length;
+  }
   const salesGroups = {focus:'지금 집중',test:'조건부 검증',keep:'유지·재사용',hold:'추가 투자 보류',outside:'매출 외'};
   function validSalesPriority(v) {
     return record(v) && Number.isSafeInteger(v.rank) && v.rank>0 && v.rank<=500 &&
@@ -238,6 +257,7 @@ const Tracks = (() => {
         !doc.projects.every(validProject) ||
         new Set(doc.projects.map(p => p.id)).size !== doc.projects.length ||
         !uniqueApplications(doc.projects) ||
+        (doc.sites!==undefined && !validSites(doc.sites)) ||
         (doc.reports !== undefined && (!doc.reports || typeof doc.reports !== 'object' || Array.isArray(doc.reports) ||
           !Object.entries(doc.reports).every(([date,r]) => validDate(date) && r &&
             (r.revenue===undefined || nonempty(r.revenue,800)) &&
@@ -340,7 +360,7 @@ const Tracks = (() => {
     return validate({ ...current, projects: [...current.projects, ...extras] });
   }
   return { names, states, groups, today, add, days, monday, md, dateLabel, validURL,
-    businessPaths,salesGroups,validBusiness,validSales,
+    businessPaths,salesGroups,validBusiness,validSales,siteKinds,siteAccess,siteKey,validSite,validSites,
     directions, phases, direction, phase, lane, overview, clock, dateKinds, agenda,
     workTypes, workType, stages, stage, areas, area, applicationKinds, sourceLabels,
     metricKinds, recordMetric, metricSummary, experienceTypes, receipts,

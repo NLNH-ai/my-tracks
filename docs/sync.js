@@ -1,6 +1,6 @@
 'use strict';
 
-// A project and a weekly review are each one editing unit. Never overwrite a
+// Projects, sites and weekly reviews are separate editing units. Never overwrite a
 // concurrently changed unit just because the other device saved first.
 function mergeBoard(base, local, remote) {
   function equal(a, b) {
@@ -31,7 +31,11 @@ function mergeBoard(base, local, remote) {
   const reports = d => new Map(Object.entries(d.reports || {}));
   const history = merge(reports(base),reports(local),reports(remote));
   if (!history) return null;
+  const sites=d=>new Map((d.sites||[]).map(s=>[s.id,s]));
+  const pages=merge(sites(base),sites(local),sites(remote));
+  if (!pages || !Tracks.validSites([...pages.values()])) return null;
   return { ...remote, projects: list, weeks: Object.fromEntries(reviews),
+    ...(pages.size||local.sites||remote.sites ? {sites:[...pages.values()]} : {}),
     ...(history.size ? {reports:Object.fromEntries(history)} : {}) };
 }
 

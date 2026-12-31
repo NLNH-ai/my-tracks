@@ -4,6 +4,7 @@ const Views = (() => {
   const { names, states, groups, add, days, md, dateLabel, windowBar, select, activity } = Tracks;
   const pages = {
     home: ['현황판', 'LayoutDashboard'], road: ['프로젝트 로드맵', 'ChartNoAxesGantt'],
+    sites: ['개발 페이지 관리','PanelsTopLeft'],
     ongoing: ['지속 활동','Footprints'], opportunity: ['기회 추적','Compass'],
     resume: ['중단·보류','Clock3'],
     applications: ['지원·응모 내역','BookOpenText'],
@@ -50,7 +51,7 @@ const Views = (() => {
     return `<div class="crumb">${tool('sidebar','메뉴 열기 또는 접기','PanelLeft', '', 19)}
         <span>개인 공간</span>${icon('ChevronRight',15)}<b>${pages[page][0]}</b></div>
       <div class="tools"><button id="sync" data-act="sync" aria-label="지금 동기화">${icon('CloudCheck',18)}<span id="sync-label" aria-live="polite">동기화 중</span></button><button data-act="search" class="search" aria-label="프로젝트 검색">${icon('Search')}<span>프로젝트 검색</span><kbd>Ctrl K</kbd></button>
-        <button data-act="add" class="primary">${icon('Plus',19)}<span>프로젝트 추가</span><b>추가</b></button></div>`;
+        <button data-act="${page==='sites'?'siteEdit':'add'}" class="primary">${icon('Plus',19)}<span>${page==='sites'?'페이지':'프로젝트'} 추가</span><b>추가</b></button></div>`;
   }
 
   function landscape(projects, id) {
@@ -442,7 +443,7 @@ const Views = (() => {
       <p class="resume-note">할 일에 중단·보류를 표시하면 여기에 모입니다. 목록에서 해제해도 할 일은 남아요.</p>
       ${cards||empty('표시할 중단·보류 기록이 없습니다.')}`;
   }
-  function overviewLinks(items) {
+  function overviewLinks(items,sites=[]) {
     const links=Object.entries(Tracks.workTypes).map(([key,label])=>{
       const count=items.filter(isType(key)).length;
       const page=key==='project'?'road':key;
@@ -450,7 +451,8 @@ const Views = (() => {
     }).join('');
     const count=pausedSteps(items).length;
     return `<nav class="work-links" aria-label="관리 방식">${links}</nav>`+
-      `<div class="resume-jump">${sectionLink('매출 우선순위 · '+items.length+'개','priorities')}
+      `<div class="resume-jump">${sectionLink('개발 페이지 · '+sites.filter(s=>!s.archived).length+'개','sites')}
+        ${sectionLink('매출 우선순위 · '+items.length+'개','priorities')}
         ${count?sectionLink('중단·보류 '+count+'건 · 재개 방법 보기','resume'):''}</div>`;
   }
   function highlights(data,ui) {
@@ -482,10 +484,11 @@ const Views = (() => {
     const list = select(data, ui.track);
     if (ui.page === 'home') {
       return title('나의 현황판', `<span class="date">${icon('CalendarDays',17)}${dateLabel(ui.now)}</span>`) +
-          overviewLinks(data) + agendaPanel(data,ui) + highlights(data,ui) + directionPanel(doc,ui.now) +
+          overviewLinks(data,doc.sites) + agendaPanel(data,ui) + highlights(data,ui) + directionPanel(doc,ui.now) +
           `<div class="pair">${Object.keys(names).map(id => landscape(data,id)).join('')}</div>` +
         history(data,true);
     }
+    if (ui.page === 'sites') return SiteBook.page(doc,ui,{title,esc,icon,button,options,empty});
     if (ui.page === 'week') return title('주간 회고', rangeTools(ui.week,7,'week')) + weeklyMetrics(data,ui) + weekly(doc,ui);
     const heading = title(pages[ui.page][0], trackSelect(ui.track));
     if (ui.page === 'resume') return heading + resumePage(list,ui.resumeFilter||'all');
@@ -588,7 +591,7 @@ const Views = (() => {
   }
   function backup(doc) {
     return dialog('백업 및 복원', `<div class="fields storage-info">
-      <h3>${icon('Database',19)}프로젝트 ${doc.projects.length}개 · 주간 회고 ${Object.keys(doc.weeks).length}주</h3>
+      <h3>${icon('Database',19)}프로젝트 ${doc.projects.length}개 · 개발 페이지 ${doc.sites?.length||0}개 · 주간 회고 ${Object.keys(doc.weeks).length}주</h3>
       <p>같은 PIN으로 잠금을 풀면 PC와 휴대폰에서 같은 기록을 볼 수 있습니다. 저장한 변경 사항은 다른 기기에서 화면을 열거나 동기화 버튼을 누르면 바로 반영됩니다.</p>
       ${button('download','전체 백업 다운로드','Download','primary')}
       <h3>기록 불러오기</h3>
@@ -599,5 +602,6 @@ const Views = (() => {
       <small>백업 파일은 로그인 없이 열 수 있습니다. 개인 기기에만 보관하세요.</small>
     </div>`);
   }
-  return { side, header, page, pages, editor, search, results, backup, step };
+  const siteEditor=(s,projects)=>SiteBook.editor(s,projects,{dialog,esc,options,button});
+  return { side, header, page, pages, editor, siteEditor, search, results, backup, step };
 })();

@@ -8,7 +8,7 @@
   let state = '동기화 중', saving = false, checking = false;
   let weekDirty = false, editDirty = false, toastTimer;
   const narrow = matchMedia('(max-width: 900px)');
-  const bookmark = ['opportunity','gains','applications','revenue','resume','priorities'];
+  const bookmark = ['opportunity','gains','applications','revenue','resume','priorities','sites'];
 
   function warn(text) {
     $('#warning').textContent = text;
@@ -74,6 +74,7 @@
     $('#main').innerHTML = Views.page(doc,ui);
     if (ui.page==='applications') filterOffers();
     if (ui.page==='priorities') filterPriorities();
+    if (ui.page==='sites') SiteBook.filter($('#main'),ui);
     for (const el of document.querySelectorAll('.agenda details')) {
       if (expanded.includes(el.dataset.section)) el.open = true;
     }
@@ -123,6 +124,7 @@
     Vault.clear();
     doc = pending = null;
     ui.offerQuery='';
+    ui.siteQuery='';
     revision = 0;
     state = '잠김';
     editDirty = weekDirty = false;
@@ -279,6 +281,9 @@
     ui.resumeFilter='all';
     ui.priorityQuery='';
     ui.priorityGroup='all';
+    ui.siteQuery='';
+    ui.siteGroup='all';
+    ui.siteKind='all';
     if (bookmark.includes(page)||bookmark.includes(location.hash.slice(1).split('/')[0])) {
       const hash=bookmark.includes(page)?'#'+page+(page==='opportunity' && area!=='all'?'/'+area:''):'';
       history.replaceState(null,'',location.pathname+location.search+hash);
@@ -389,7 +394,7 @@
         return;
       }
       preview.textContent = pack ? '새 프로젝트 ' + count + '개를 추가합니다.' :
-        '현재 프로젝트와 회고를 파일의 프로젝트 ' + result.projects.length + '개와 회고 ' + Object.keys(result.weeks).length + '주로 교체합니다.';
+        '전체 기록을 파일의 프로젝트 ' + result.projects.length + '개, 개발 페이지 ' + (result.sites?.length||0) + '개, 회고 ' + Object.keys(result.weeks).length + '주로 교체합니다.';
       const action = document.createElement('button');
       action.dataset.act = 'restore';
       action.className = 'primary';
@@ -399,6 +404,15 @@
     } catch {
       preview.textContent = '불러올 수 없습니다. My Tracks JSON 파일의 형식과 크기(12MB 이하)를 확인해 주세요.';
     } finally { input.value = ''; }
+  }
+
+  async function copySite(id,pathOnly=false) {
+    const site=doc.sites.find(s=>s.id===id);
+    const url=!pathOnly && site.url;
+    try {
+      await navigator.clipboard.writeText(url||site.folder);
+      toast(url?'주소를 복사했습니다.':'PC 작업 경로를 복사했습니다.');
+    } catch { toast('복사할 수 없습니다. 수정 화면에서 직접 복사해 주세요.'); }
   }
 
   const actions = {
@@ -412,6 +426,19 @@
     area: id => navigate('opportunity',ui.track,id),
     salesMonth: id => { ui.revenueMonth=id; render(); },
     priorityGroup: id => { ui.priorityGroup=id; render(); },
+    siteGroup: id => { ui.siteGroup=id; render(); },
+    siteReset: () => navigate('sites'),
+    siteEdit: id => show(Views.siteEditor(doc.sites?.find(s=>s.id===id),doc.projects)),
+    sitePin(id) {
+      const sites=doc.sites.map(s=>s.id===id?{...s,pinned:!s.pinned}:s);
+      write({...doc,sites},'즐겨찾기를 변경했습니다.');
+    },
+    siteRemove(id) {
+      if (!confirm('목록에서 이 페이지를 삭제할까요? 실제 사이트와 프로젝트는 유지됩니다.')) return;
+      write({...doc,sites:doc.sites.filter(s=>s.id!==id)},'페이지를 목록에서 삭제했습니다.');
+    },
+    siteCopy: id => copySite(id),
+    sitePath: id => copySite(id,true),
     resumeFilter: id => { ui.resumeFilter=id; render(); },
     unpause(id,el) {
       const p=find(id), index=Number(el.dataset.index);
@@ -444,7 +471,9 @@
     delete(id) {
       if (doc.projects.some(p => p.after === id)) return toast('후속 프로젝트의 시작 순서에서 이 연결을 먼저 해제하세요.');
       if (!confirm('이 프로젝트와 해당 활동 기록을 삭제할까요?')) return;
-      write({ ...doc, projects: doc.projects.filter(p => p.id !== id) }, '프로젝트를 삭제했습니다.');
+      const next={ ...doc, projects: doc.projects.filter(p => p.id !== id) };
+      if (doc.sites) next.sites=doc.sites.map(s=>s.projectId===id?{...s,projectId:''}:s);
+      write(next, '프로젝트를 삭제했습니다.');
     },
     tomorrow(id, el) {
       const p=find(id), index=+el.dataset.index, s=p.steps[index];
@@ -516,8 +545,24 @@
     }
     actions[act]?.(id,el);
   });
-  document.addEventListener('submit', event => {
+  document.addEventListener('submit', async event => {
     event.preventDefault();
+    if (event.target.id === 'site-form') {
+      if (saving || !doc) return;
+      const form=event.target, id=form.dataset.id;
+      const before={siteGroup:ui.siteGroup,siteKind:ui.siteKind,siteQuery:ui.siteQuery};
+      try {
+        const values=Object.fromEntries(new FormData(form));
+        const sites=SiteBook.save(doc.sites||[],id,values);
+        if (!id || !!values.archived!==(before.siteGroup==='archive')) {
+          ui.siteGroup=values.archived?'archive':'all';
+          ui.siteKind='all';
+          ui.siteQuery='';
+        }
+        if (!await write({...doc,sites},'페이지를 저장했습니다.')) Object.assign(ui,before);
+      } catch(error) { toast(error.message); }
+      return;
+    }
     if (event.target.id === 'editor') saveEditor(event.target);
     if (event.target.id === 'sales-form') {
       const form=event.target, p=find(form.dataset.id);
@@ -538,6 +583,10 @@
     if (event.target.id === 'week-form') saveWeek();
   });
   document.addEventListener('input', event => {
+    if (event.target.id==='site-query') {
+      ui.siteQuery=event.target.value;
+      SiteBook.filter($('#main'),ui);
+    }
     if (event.target.id==='priority-query') {
       ui.priorityQuery=event.target.value;
       filterPriorities();
@@ -553,7 +602,7 @@
       filterOffers();
     }
     if (event.target.id === 'query') $('#results').innerHTML = Views.results(select(doc.projects,'all',event.target.value));
-    if (event.target.closest('#editor, #metric-form, #sales-form')) editDirty = true;
+    if (event.target.closest('#editor, #metric-form, #sales-form, #site-form')) editDirty = true;
     if (event.target.closest('#week-form')) weekDirty = true;
   });
   document.addEventListener('input', event => {
@@ -575,6 +624,10 @@
   });
   document.addEventListener('change', e => { if (e.target.id === 'file') readFile(e.target); });
   document.addEventListener('change', e => {
+    if (e.target.id==='site-kind') {
+      ui.siteKind=e.target.value;
+      SiteBook.filter($('#main'),ui);
+    }
     if (!e.target.matches('#steps .step-schedule select')) return;
     const when = e.target.closest('.step-schedule').querySelector('.step-when');
     when.hidden = !e.target.value;
