@@ -72,6 +72,16 @@ test('site directory and editor escape external titles, project names, paths and
   assert.doesNotMatch(Views.page({...base,sites:[special]},{page:'sites',siteGroup:'archive'}),/site-row/);
 });
 
+test('YouTube collects channel URLs without including videos, other hosts or archived pages',()=>{
+  const urls=['www.youtube.com/@테스트','youtube.com/channel/UCabc','m.youtube.com/@sample/shorts',
+    'youtube.com/watch?v=123','youtube.com/shorts/123','youtube.com.example.org/@other','youtube.com/@archived'];
+  const sites=urls.map((host,i)=>({...site,id:'row'+i,url:'https://'+host,archived:i===6,admin:'https://studio.youtube.com/'}));
+  const html=Views.page({...base,sites},{page:'sites',siteGroup:'youtube'});
+  assert.equal(html.match(/class="site-row /g).length,3);
+  assert.match(html,/>Studio</);
+  assert.doesNotMatch(html,/row[3456]/);
+});
+
 test('search combines keywords and kind, counts results and handles an empty set',()=>{
   const rows=[{dataset:{kind:'tool',search:'Web 도구'}},{dataset:{kind:'work',search:'Web 영상'}}];
   const total={},empty={};
@@ -118,8 +128,10 @@ test('PIN-gated desktop and phone share page records, favorites, archive and rem
   await star.click();
   await desk.locator('.site-star[aria-pressed=true]').waitFor();
   await fits(desk);
-  const phone=await openBoard(browser,server,390,errors,'#sites');
+  const phone=await openBoard(browser,server,390,errors,'#sites/youtube');
+  assert.equal(await phone.locator('[data-id=youtube][aria-pressed=true]').count(),1);
   await group(phone,'pinned');
+  assert.match(phone.url(),/#sites$/);
   assert.equal(await phone.locator('.site-actions a').count(),3);
   assert.equal(await phone.locator('.site-actions [data-act=edit]').getAttribute('data-id'),'sample');
   await fits(phone);

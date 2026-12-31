@@ -74,7 +74,11 @@
     $('#main').innerHTML = Views.page(doc,ui);
     if (ui.page==='applications') filterOffers();
     if (ui.page==='priorities') filterPriorities();
-    if (ui.page==='sites') SiteBook.filter($('#main'),ui);
+    if (ui.page==='sites') {
+      SiteBook.filter($('#main'),ui);
+      const hash=ui.siteGroup==='youtube'?'#sites/youtube':'#sites';
+      if(location.hash!==hash) history.replaceState(null,'',location.pathname+location.search+hash);
+    }
     for (const el of document.querySelectorAll('.agenda details')) {
       if (expanded.includes(el.dataset.section)) el.open = true;
     }
@@ -156,6 +160,7 @@
         lastUse = Date.now();
         document.body.classList.remove('locked');
         state = '동기화됨';
+        if (location.hash==='#sites/youtube') return navigate('sites','all','youtube');
         const entry=location.hash.match(/^#opportunity(?:\/(platform|research|other))?$/);
         const view=bookmark.includes(location.hash.slice(1))?location.hash.slice(1):'home';
         navigate(entry?'opportunity':view,'all',entry?.[1]);
@@ -282,7 +287,7 @@
     ui.priorityQuery='';
     ui.priorityGroup='all';
     ui.siteQuery='';
-    ui.siteGroup='all';
+    ui.siteGroup=page==='sites' && area==='youtube'?'youtube':'all';
     ui.siteKind='all';
     if (bookmark.includes(page)||bookmark.includes(location.hash.slice(1).split('/')[0])) {
       const hash=bookmark.includes(page)?'#'+page+(page==='opportunity' && area!=='all'?'/'+area:''):'';

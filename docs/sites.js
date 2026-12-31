@@ -2,11 +2,17 @@
 
 const SiteBook = (() => {
   const {siteKinds:kinds,siteAccess:access}=Tracks;
-  const groups={all:'전체',pinned:'즐겨찾기',...access,archive:'보관'};
+  const groups={all:'전체',pinned:'즐겨찾기',youtube:'유튜브 채널',...access,archive:'보관'};
+  function isChannel(s) {
+    if (!s.url) return false;
+    const {hostname,pathname}=new URL(s.url);
+    return /^(?:(?:www|m)\.)?youtube\.com$/.test(hostname) &&
+      /^\/(?:@[^/]+|(?:channel|user|c)\/[^/]+)(?:\/(?:shorts|videos|featured))?\/?$/.test(pathname);
+  }
   const symbols={service:'Globe',tool:'CodeXml',studio:'PanelsTopLeft',work:'Clapperboard',demo:'Lightbulb'};
   const order={public:0,private:1,check:2,local:3};
   const matches=(s,key)=>key==='archive'?s.archived:
-    !s.archived && (key==='all'||(key==='pinned'?s.pinned:s.access===key));
+    !s.archived && (key==='all'||(key==='pinned'?s.pinned:key==='youtube'?isChannel(s):s.access===key));
 
   function save(sites,id,values) {
     const prior=sites.find(s=>s.id===id);
@@ -34,6 +40,7 @@ const SiteBook = (() => {
     const rows=sites.filter(s=>matches(s,group)).sort((a,b)=>Number(b.pinned)-Number(a.pinned)||
       order[a.access]-order[b.access]||a.title.localeCompare(b.title,'ko')).map(s=>{
       const p=projects.get(s.projectId);
+      const channel=isChannel(s);
       const address=s.url?s.url.replace(/^https?:\/\//i,'').replace(/\/$/,''):
         s.folder.split(/[\\/]/).slice(-3).join('/');
       const keywords=[s.title,s.url,s.folder,s.admin,s.repo,s.note,kinds[s.kind],access[s.access],p?.title].join(' ');
@@ -48,9 +55,9 @@ const SiteBook = (() => {
           </div></div>
         </div>
         <div class="site-meta"><span class="site-access ${s.access}">${access[s.access]}</span>
-          <span>${kinds[s.kind]}</span>${s.checked?`<span>확인 ${s.checked}</span>`:''}</div>
+          <span>${channel?'유튜브 채널':kinds[s.kind]}</span>${s.checked?`<span>확인 ${s.checked}</span>`:''}</div>
         <div class="site-actions">
-          ${link(s.url,'열기','site-open')}${link(s.admin,'관리 화면')}${link(s.repo,'저장소')}
+          ${link(s.url,channel?'채널 열기':'열기','site-open')}${link(s.admin,channel?'Studio':'관리 화면')}${link(s.repo,'저장소')}
           ${p?button('edit','프로젝트',null,'',p.id):''}
           ${button('siteEdit','수정',null,'',s.id)}
         </div>
