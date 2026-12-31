@@ -413,26 +413,32 @@ const Views = (() => {
   function pausedSteps(items) {
     return items.flatMap(p=>p.steps.flatMap((s,index)=>
       s.resume && !s.done ? [{p,s,index,...s.resume}] : []
-    )).sort((a,b)=>b.date.localeCompare(a.date));
+    )).sort((a,b)=>(a.priority?.rank??Infinity)-(b.priority?.rank??Infinity)||b.date.localeCompare(a.date));
   }
   function resumePage(list,filter) {
     const rows=pausedSteps(list);
     const labels={all:'전체',stop:'중단',hold:'보류'};
+    const actions={start:'우선 재개',check:'조건 확인',later:'계속 보류'};
+    const ranked=rows.some(r=>r.priority);
+    if (ranked) Object.assign(labels,actions);
+    if (!(filter in labels)) filter='all';
+    const matches=(r,key)=>key==='all'||r.kind===key||r.priority?.action===key;
     const tabs=Object.entries(labels).map(([key,label])=>{
-      const count=key==='all'?rows.length:rows.filter(r=>r.kind===key).length;
+      const count=rows.filter(r=>matches(r,key)).length;
       return `<button data-act="resumeFilter" data-id="${key}" aria-pressed="${key===filter}">${label} ${count}</button>`;
     }).join('');
-    const cards=rows.filter(r=>filter==='all'||r.kind===filter).map(({p,s,index,date,point,kind})=>
+    const cards=rows.filter(r=>matches(r,filter)).map(({p,s,index,date,point,kind,priority})=>
       `<article class="panel resume-card">
         <header><span class="${kind}">${labels[kind]}</span><h2>${esc(p.title)}</h2>
           <small>${names[p.track]} · 마지막 진행 ${date}</small></header>
+        ${priority?`<div class="resume-rank ${priority.action}"><b>${priority.rank}순위 · ${actions[priority.action]}</b><span>${esc(priority.why)}</span></div>`:''}
         <div class="resume-pair"><div><b>여기까지 했어요</b><p>${esc(point)}</p></div>
           <div><b>다시 시작할 때</b><p>${esc(s.text)}</p>
           ${s.kind==='due' ? `<strong>마감 ${s.date} ${s.time||''}</strong>` : ''}</div></div>
         <footer>${button('edit','기록 수정',null,'more',p.id)}
           <button class="more" data-act="unpause" data-id="${p.id}" data-index="${index}">목록에서 해제</button></footer>
       </article>`).join('');
-    return `<div class="resume-tabs">${tabs}</div>
+    return `${ranked?'<h2>월매출 1,000만 원 기준 추천 순서</h2>':''}<div class="resume-tabs">${tabs}</div>
       <p class="resume-note">할 일에 중단·보류를 표시하면 여기에 모입니다. 목록에서 해제해도 할 일은 남아요.</p>
       ${cards||empty('표시할 중단·보류 기록이 없습니다.')}`;
   }
@@ -514,7 +520,7 @@ const Views = (() => {
     return `<div class="step"><input type="checkbox" aria-label="완료" ${s.done ? 'checked' : ''}>
       <input type="text" aria-label="${name}" maxlength="150" placeholder="${output ? '예) 포트폴리오 사례, 시연 영상' : '할 일을 입력하세요'}" value="${esc(s.text)}">
       ${tool('remove-step',name + ' 삭제','X','',16)}${schedule}
-      ${output?'':`<details class="resume-fields" ${s.resume?'open':''}>
+      ${output?'':`<details class="resume-fields" data-priority="${s.resume?.priority?esc(JSON.stringify(s.resume.priority)):''}" ${s.resume?'open':''}>
         <summary>중단·보류 기록</summary>
         <select aria-label="중단·보류 구분">${options({'':'표시 안 함',stop:'중단',hold:'보류'},s.resume?.kind)}</select>
         <input aria-label="마지막 진행일" type="date" min="1900-01-01" max="2199-12-31" value="${esc(s.resume?.date)}">

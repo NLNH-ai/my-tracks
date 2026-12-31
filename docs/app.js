@@ -328,6 +328,7 @@
         }
         const date=pause.querySelector('input').value || today();
         step.resume={kind:mode,point,date};
+        if (pause.dataset.priority) step.resume.priority=JSON.parse(pause.dataset.priority);
       }
       steps.push(step);
     }

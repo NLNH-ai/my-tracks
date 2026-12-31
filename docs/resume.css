@@ -1,3 +1,8 @@
+.resume-rank{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 14px;margin-top:16px;font-size:15px;line-height:1.55}
+.resume-rank b{color:#53637b}
+.resume-rank.start b{color:#087755}
+.resume-rank.check b{color:#94520c}
+.resume-rank span{flex:1 1 300px}
 .resume-jump{display:flex;justify-content:flex-end;margin:-6px 0 16px}
 .resume-tabs,.resume-card header,.resume-card footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .resume-tabs button,.resume-card header span{border-radius:20px;padding:8px 15px;background:#e9eef6;color:#465670;font-weight:650}

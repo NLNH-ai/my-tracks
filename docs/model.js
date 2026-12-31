@@ -216,9 +216,14 @@ const Tracks = (() => {
       Array.isArray(p.steps) && p.steps.length <= 40 &&
       p.steps.every(s => s && nonempty(s.text, 150) && typeof s.done === 'boolean' && validSchedule(s) &&
         (s.resume===undefined || (record(s.resume) && ['stop','hold'].includes(s.resume.kind) &&
-          nonempty(s.resume.point,300) && validDate(s.resume.date)))) &&
+          nonempty(s.resume.point,300) && validDate(s.resume.date) &&
+          (s.resume.priority===undefined || validPriority(s.resume.priority))))) &&
       Array.isArray(p.events) && p.events.length <= 500 &&
       p.events.every(e => e && validDate(e.date) && nonempty(e.text, 500));
+  }
+  function validPriority(value) {
+    return record(value) && Number.isSafeInteger(value.rank) && value.rank>0 &&
+      ['start','check','later'].includes(value.action) && nonempty(value.why,240);
   }
   function validate(doc) {
     if (!doc || doc.type !== 'my-tracks-v1' ||
