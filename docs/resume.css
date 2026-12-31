@@ -1,0 +1,27 @@
+.resume-jump{display:flex;justify-content:flex-end;margin:-6px 0 16px}
+.resume-tabs,.resume-card header,.resume-card footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.resume-tabs button,.resume-card header span{border-radius:20px;padding:8px 15px;background:#e9eef6;color:#465670;font-weight:650}
+.resume-tabs button[aria-pressed=true]{background:#22395c;color:white}
+.resume-note,.resume-card small,.resume-fields{font-size:13px;color:var(--quiet);line-height:1.55}
+.resume-note{margin:12px 0 20px}
+.resume-card{margin-bottom:14px;padding:20px;overflow-wrap:anywhere}
+.resume-card header span{padding:4px 10px;font-size:13px}
+.resume-card header .stop{background:#fff0db;color:#905016}
+.resume-card h2{font-size:18px;margin:0}
+.resume-card small{margin-left:auto}
+.resume-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0 10px}
+.resume-pair>div{padding:15px;background:#f4f6f9;border-radius:12px}
+.resume-pair>div+div{background:#eaf5f1;color:#105849}
+.resume-pair b{font-size:13px}
+.resume-pair p{margin:6px 0 0;font-size:15px;line-height:1.55;white-space:pre-wrap}
+.resume-pair strong{color:#a13d1c;font-size:13px}
+.resume-card footer{justify-content:flex-end;gap:20px}
+.resume-fields{grid-column:2/-1;min-width:0}
+.resume-fields summary{cursor:pointer;padding:4px 0}
+.resume-fields :is(select,input,textarea){display:block;width:100%;margin-top:7px;min-width:0}
+@media(max-width:700px){
+  .resume-card{padding:14px}
+  .resume-card small{width:100%;margin:0}
+  .resume-pair{grid-template-columns:minmax(0,1fr);gap:6px}
+  .resume-tabs button{padding:9px 12px}
+}

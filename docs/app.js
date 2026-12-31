@@ -141,7 +141,7 @@
         document.body.classList.remove('locked');
         state = '동기화됨';
         const entry=location.hash.match(/^#opportunity(?:\/(platform|research|other))?$/);
-        const view=['#gains','#applications','#revenue'].includes(location.hash)?location.hash.slice(1):'home';
+        const view=['#gains','#applications','#revenue','#resume'].includes(location.hash)?location.hash.slice(1):'home';
         navigate(entry?'opportunity':view,'all',entry?.[1]);
       }
     });
@@ -262,7 +262,8 @@
     ui.area = area;
     ui.revenueMonth = '';
     ui.revenueFilter = '';
-    const bookmark=['opportunity','gains','applications','revenue'];
+    ui.resumeFilter='all';
+    const bookmark=['opportunity','gains','applications','revenue','resume'];
     if (bookmark.includes(page)||bookmark.includes(location.hash.slice(1).split('/')[0])) {
       const hash=bookmark.includes(page)?'#'+page+(page==='opportunity' && area!=='all'?'/'+area:''):'';
       history.replaceState(null,'',location.pathname+location.search+hash);
@@ -299,8 +300,8 @@
     for (const row of form.querySelectorAll('#steps .step')) {
       const step = readRow(row);
       const text = row.querySelector('[type=text]');
-      const kind = row.querySelector('select').value;
-      const date = row.querySelector('[type=date]');
+      const kind = row.querySelector('.step-schedule select').value;
+      const date = row.querySelector('.step-schedule [type=date]');
       const time = row.querySelector('[type=time]').value;
       if (!step.text) {
         if (!text.value && !text.defaultValue && !kind && !date.value && !time && !step.done) continue;
@@ -315,6 +316,18 @@
         step.kind = kind || 'due';
         step.date = date.value;
         if (time) step.time = time;
+      }
+      const pause=row.querySelector('.resume-fields');
+      const mode=pause.querySelector('select').value;
+      if (mode) {
+        const point=pause.querySelector('textarea').value.trim();
+        if (!point) {
+          pause.open=true;
+          pause.querySelector('textarea').focus();
+          return toast('마지막으로 진행한 내용을 적어 주세요.');
+        }
+        const date=pause.querySelector('input').value || today();
+        step.resume={kind:mode,point,date};
       }
       steps.push(step);
     }
@@ -382,6 +395,15 @@
     group: id => { ui.group=id; render(); },
     area: id => navigate('opportunity',ui.track,id),
     salesMonth: id => { ui.revenueMonth=id; render(); },
+    resumeFilter: id => { ui.resumeFilter=id; render(); },
+    unpause(id,el) {
+      const p=find(id), index=Number(el.dataset.index);
+      if (!p?.steps[index]?.resume || !confirm('이 기록을 중단·보류에서 해제할까요? 기존 할 일은 유지됩니다.')) return;
+      const steps=p.steps.slice();
+      const {resume,...step}=steps[index];
+      steps[index]=step;
+      update({...p,steps}, '중단·보류 해제 · '+resume.point+' → '+step.text);
+    },
     salesFilter: id => { ui.revenueFilter=ui.revenueFilter===id?'':id; render(); },
     salesEdit(id) {
       const p=find(id);

@@ -18,7 +18,7 @@ test('PIN, four schedule types and synchronized agenda actions across desktop an
   await pc.locator('#results [data-id=sample]').click();
   const submit=pc.locator('#editor [type=submit]');
   const first=pc.locator('#steps .step').first();
-  await first.locator('select').selectOption('due');
+  await first.getByLabel('일정 종류').selectOption('due');
   await first.locator('[type=time]').fill('03:00');
   await submit.click();
   assert.match(await pc.locator('#toast').textContent(),/할 일/);
@@ -26,14 +26,14 @@ test('PIN, four schedule types and synchronized agenda actions across desktop an
   await submit.click();
   assert.match(await pc.locator('#toast').textContent(),/날짜/);
   assert.deepEqual((await server.read()).steps,[]);
-  await first.locator('select').selectOption('');
+  await first.getByLabel('일정 종류').selectOption('');
   assert.equal(await first.locator('[type=time]').inputValue(),'');
   for(const [index,item] of scheduled.entries()){
     if(index) await pc.locator('[data-act=step]').click();
     const row=pc.locator('#steps .step').nth(index);
     await row.locator('[type=text]').fill(item.text);
-    await row.locator('select').selectOption(item.kind);
-    await row.locator('[type=date]').fill(item.date);
+    await row.getByLabel('일정 종류').selectOption(item.kind);
+    await row.getByLabel('할 일 날짜').fill(item.date);
     if(item.time) await row.locator('[type=time]').fill(item.time);
   }
   await submit.click();

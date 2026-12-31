@@ -5,6 +5,7 @@ const Views = (() => {
   const pages = {
     home: ['현황판', 'LayoutDashboard'], road: ['프로젝트 로드맵', 'ChartNoAxesGantt'],
     ongoing: ['지속 활동','Footprints'], opportunity: ['기회 추적','Compass'],
+    resume: ['중단·보류','Clock3'],
     applications: ['지원·응모 내역','BookOpenText'],
     revenue: ['수익화 로드맵','Flag'],
     gains: ['수익과 성과','Trophy'], week: ['주간 회고','NotebookPen'],
@@ -409,13 +410,41 @@ const Views = (() => {
         <div class="axis-list">${list.map(p=>button('metrics',esc(p.title),null,'',p.id)).join('')}</div></details>
       ${ledger||empty('확인된 수치가 없습니다.')}`;
   }
+  function pausedSteps(items) {
+    return items.flatMap(p=>p.steps.flatMap((s,index)=>
+      s.resume && !s.done ? [{p,s,index,...s.resume}] : []
+    )).sort((a,b)=>b.date.localeCompare(a.date));
+  }
+  function resumePage(list,filter) {
+    const rows=pausedSteps(list);
+    const labels={all:'전체',stop:'중단',hold:'보류'};
+    const tabs=Object.entries(labels).map(([key,label])=>{
+      const count=key==='all'?rows.length:rows.filter(r=>r.kind===key).length;
+      return `<button data-act="resumeFilter" data-id="${key}" aria-pressed="${key===filter}">${label} ${count}</button>`;
+    }).join('');
+    const cards=rows.filter(r=>filter==='all'||r.kind===filter).map(({p,s,index,date,point,kind})=>
+      `<article class="panel resume-card">
+        <header><span class="${kind}">${labels[kind]}</span><h2>${esc(p.title)}</h2>
+          <small>${names[p.track]} · 마지막 진행 ${date}</small></header>
+        <div class="resume-pair"><div><b>여기까지 했어요</b><p>${esc(point)}</p></div>
+          <div><b>다시 시작할 때</b><p>${esc(s.text)}</p>
+          ${s.kind==='due' ? `<strong>마감 ${s.date} ${s.time||''}</strong>` : ''}</div></div>
+        <footer>${button('edit','기록 수정',null,'more',p.id)}
+          <button class="more" data-act="unpause" data-id="${p.id}" data-index="${index}">목록에서 해제</button></footer>
+      </article>`).join('');
+    return `<div class="resume-tabs">${tabs}</div>
+      <p class="resume-note">할 일에 중단·보류를 표시하면 여기에 모입니다. 목록에서 해제해도 할 일은 남아요.</p>
+      ${cards||empty('표시할 중단·보류 기록이 없습니다.')}`;
+  }
   function overviewLinks(items) {
     const links=Object.entries(Tracks.workTypes).map(([key,label])=>{
       const count=items.filter(isType(key)).length;
       const page=key==='project'?'road':key;
       return button('page',`<span>${label}</span><b>${count}</b>${icon('ChevronRight',15)}`,pages[page][1],key,page);
     }).join('');
-    return `<nav class="work-links" aria-label="관리 방식">${links}</nav>`;
+    const count=pausedSteps(items).length;
+    return `<nav class="work-links" aria-label="관리 방식">${links}</nav>`+
+      (count ? `<div class="resume-jump">${sectionLink('중단·보류 '+count+'건 · 재개 방법 보기','resume')}</div>` : '');
   }
   function highlights(data,ui) {
     const entries=data.filter(isType('ongoing')).flatMap(p=>metrics(p,ui.now).slice(0,1).map(m=>({p,m})))
@@ -452,6 +481,7 @@ const Views = (() => {
     }
     if (ui.page === 'week') return title('주간 회고', rangeTools(ui.week,7,'week')) + weeklyMetrics(data,ui) + weekly(doc,ui);
     const heading = title(pages[ui.page][0], trackSelect(ui.track));
+    if (ui.page === 'resume') return heading + resumePage(list,ui.resumeFilter||'all');
     if (ui.page === 'revenue') return heading + Revenue.page(data,list,ui,{esc,button,empty},doc.reports);
     if (ui.page === 'road') {
       const projects=list.filter(isType('project'));
@@ -483,7 +513,13 @@ const Views = (() => {
     </div>`;
     return `<div class="step"><input type="checkbox" aria-label="완료" ${s.done ? 'checked' : ''}>
       <input type="text" aria-label="${name}" maxlength="150" placeholder="${output ? '예) 포트폴리오 사례, 시연 영상' : '할 일을 입력하세요'}" value="${esc(s.text)}">
-      ${tool('remove-step',name + ' 삭제','X','',16)}${schedule}</div>`;
+      ${tool('remove-step',name + ' 삭제','X','',16)}${schedule}
+      ${output?'':`<details class="resume-fields" ${s.resume?'open':''}>
+        <summary>중단·보류 기록</summary>
+        <select aria-label="중단·보류 구분">${options({'':'표시 안 함',stop:'중단',hold:'보류'},s.resume?.kind)}</select>
+        <input aria-label="마지막 진행일" type="date" min="1900-01-01" max="2199-12-31" value="${esc(s.resume?.date)}">
+        <textarea aria-label="마지막 진행 내용" maxlength="300" placeholder="어디까지 했고 왜 멈췄나요? 위 할 일에는 재개할 첫 행동을 적어 주세요.">${esc(s.resume?.point)}</textarea>
+      </details>`}</div>`;
   }
   function editor(p, projects) {
     const autoType = Tracks.workType({...p, workType:undefined});

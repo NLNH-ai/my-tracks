@@ -214,7 +214,9 @@ const Tracks = (() => {
       (p.outputs === undefined || (Array.isArray(p.outputs) && p.outputs.length <= 40 &&
         p.outputs.every(s => s && nonempty(s.text,150) && typeof s.done === 'boolean'))) &&
       Array.isArray(p.steps) && p.steps.length <= 40 &&
-      p.steps.every(s => s && nonempty(s.text, 150) && typeof s.done === 'boolean' && validSchedule(s)) &&
+      p.steps.every(s => s && nonempty(s.text, 150) && typeof s.done === 'boolean' && validSchedule(s) &&
+        (s.resume===undefined || (record(s.resume) && ['stop','hold'].includes(s.resume.kind) &&
+          nonempty(s.resume.point,300) && validDate(s.resume.date)))) &&
       Array.isArray(p.events) && p.events.length <= 500 &&
       p.events.every(e => e && validDate(e.date) && nonempty(e.text, 500));
   }
