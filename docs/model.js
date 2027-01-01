@@ -182,8 +182,14 @@ const Tracks = (() => {
   const businessPaths = {product:'서비스·제품',service:'외주·유료 작업',media:'콘텐츠·광고',support:'간접 기회',other:'매출 외 활동'};
   const siteKinds={service:'웹 서비스',tool:'도구·관리',studio:'소개·지원',work:'작품 페이지',demo:'게임·실험'};
   const siteAccess={public:'공개',private:'접근 제한',local:'로컬',check:'확인 필요'};
+  function validYoutube(y) {
+    return record(y) && isText(y.id,24) && /^UC[\w-]{22}$/.test(y.id) && record(y.history) &&
+      Object.entries(y.history).every(([date,row])=>validDate(date) && record(row) &&
+        Object.entries(row).every(([key,n])=>['subscribers','views'].includes(key) && Number.isSafeInteger(n) && n>=0));
+  }
   function validSite(s) {
     return record(s) && nonempty(s.id,60) && /^[\w-]+$/.test(s.id) && nonempty(s.title,80) &&
+      (s.youtube===undefined || validYoutube(s.youtube)) &&
       keys(siteKinds).includes(s.kind) && keys(siteAccess).includes(s.access) &&
       [s.url,s.admin,s.repo].every(validURL) && isText(s.folder,300) && isText(s.note,400) &&
       (s.access==='local' ? !s.url && !!s.folder.trim() : !!s.url) &&

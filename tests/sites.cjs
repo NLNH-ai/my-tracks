@@ -82,6 +82,34 @@ test('YouTube collects channel URLs without including videos, other hosts or arc
   assert.doesNotMatch(html,/row[3456]/);
 });
 
+test('weekly channel history survives edits, validates numbers and compares only matching weeks',()=>{
+  const history={'2027-01-03':{views:100,subscribers:0},'2027-01-10':{views:105,subscribers:3},
+    '2027-01-17':{views:84,subscribers:3},'2027-01-31':{subscribers:1}};
+  const s={...site,url:'https://www.youtube.com/@sample',youtube:{id:'UC'+'a'.repeat(22),history}};
+  assert.ok(Tracks.validSite(s));
+  const edited=SiteBook.save([s],s.id,{...s,title:'renamed'})[0];
+  assert.deepEqual(edited.youtube,s.youtube);
+  const html=Views.page({...base,sites:[edited]},{page:'sites',siteGroup:'youtube',now:'2027-02-12'});
+  for(const label of ['+5회 (+5.0%)','+3명','-21회 (-20.0%)','전주 기록 없음','미확인','최근 기록 확인 필요','이전 기록 3건'])
+    assert.ok(html.includes(label),label);
+  assert.doesNotMatch(html,/Infinity|NaN|-2명/);
+  for(const bad of [{views:-1},{subscribers:0.1},{views:'2K'},{other:3}])
+    assert.equal(Tracks.validSite({...s,youtube:{...s.youtube,history:{'2027-01-10':bad}}}),false);
+});
+
+test('public channel collection skips rounded and unavailable counts and keeps same-day evidence',async()=>{
+  const {collect,parseCounts}=require('../scripts/youtube.cjs');
+  assert.deepEqual(parseCounts('1 subscriber\n  12,456 views\n7 videos'),{subscribers:1,views:12456});
+  assert.deepEqual(parseCounts('1.2K views\nNo subscribers'),{subscribers:0});
+  const s={...site,url:'https://www.youtube.com/@test'},id='UC'+'a'.repeat(22),date='2027-01-03';
+  const doc={sites:[s,{...s,archived:true},site]};
+  assert.deepEqual(await collect(doc,date,async()=>({id,counts:{views:100,subscribers:3}})),[]);
+  assert.equal((await collect(doc,date,async()=>({id,counts:{views:101}}))).length,1);
+  assert.equal((await collect(doc,date,async()=>({id:'UC'+'b'.repeat(22),counts:{views:5}}))).length,1);
+  assert.equal((await collect(doc,date,async()=>{throw Error()})).length,1);
+  assert.deepEqual(s.youtube.history,{[date]:{views:101,subscribers:3}});
+});
+
 test('search combines keywords and kind, counts results and handles an empty set',()=>{
   const rows=[{dataset:{kind:'tool',search:'Web 도구'}},{dataset:{kind:'work',search:'Web 영상'}}];
   const total={},empty={};

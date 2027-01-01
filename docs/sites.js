@@ -22,6 +22,7 @@ const SiteBook = (() => {
       site[key]=(values[key]||'').trim();
     if (site.access==='local' && (site.url || !site.folder)) throw Error('로컬은 페이지 주소를 비우고 PC 작업 경로를 입력해 주세요.');
     if (site.access!=='local' && !site.url) throw Error('페이지 주소를 입력해 주세요.');
+    if (prior?.youtube) site.youtube=prior.youtube;
     if (!Tracks.validSite(site)) throw Error('페이지 이름과 날짜, http 또는 https 주소를 확인해 주세요.');
     if (sites.some(s=>s.id!==id && Tracks.siteKey(s)===Tracks.siteKey(site)))
       throw Error('보관함을 포함해 이미 등록된 페이지입니다.');
@@ -29,6 +30,30 @@ const SiteBook = (() => {
     const result=prior?sites.map(s=>s.id===id?site:s):[site,...sites];
     if (!Tracks.validSites(result)) throw Error('페이지는 500개까지 등록할 수 있습니다.');
     return result;
+  }
+
+  function growth(site,now) {
+    const history=site.youtube?.history||{};
+    const dates=Object.keys(history).sort().reverse();
+    const latest=dates[0];
+    if(!latest) return '<div class="yt-stats">채널 통계 확인 대기</div>';
+    const fmt=n=>n.toLocaleString('ko-KR');
+    const cell=(date,key,unit)=>{
+      const n=history[date][key], prev=history[Tracks.add(date,-7)]?.[key];
+      if(n===undefined) return '<span>미확인</span>';
+      const total='<strong>'+fmt(n)+unit+'</strong>';
+      if(prev===undefined) return total+'<small>'+(date===dates.at(-1)?'첫 기록':'전주 기록 없음')+'</small>';
+      const diff=n-prev,sign=diff>0?'+':'';
+      const rate=prev?' ('+sign+(100*diff/prev).toFixed(1)+'%)':'';
+      const cls=diff>0?'up':diff<0?'down':'';
+      return total+'<small class="'+cls+'">전주 대비 '+sign+fmt(diff)+unit+rate+'</small>';
+    };
+    const row=date=>`<div class="yt-row"><time>${date}</time>
+      <div>구독자 ${cell(date,'subscribers','명')}</div>
+      <div>누적 조회수 ${cell(date,'views','회')}</div></div>`;
+    const old=now && Tracks.add(latest,7)<now?' · 최근 기록 확인 필요':'';
+    return `<div class="yt-stats">${row(latest)}
+      ${dates.length>1?`<details><summary>이전 기록 ${dates.length-1}건${old}</summary>${dates.slice(1).map(row).join('')}</details>`:old}</div>`;
   }
 
   function page(doc,ui,{title,esc,icon,button,options,empty}) {
@@ -63,6 +88,7 @@ const SiteBook = (() => {
         </div>
         <button class="site-star" data-act="sitePin" data-id="${s.id}" aria-label="${esc(s.title)} 즐겨찾기" aria-pressed="${s.pinned}">${s.pinned?'★':'☆'}</button>
         ${s.note?`<p>${esc(s.note)}</p>`:''}
+        ${channel&&group==='youtube'?growth(s,ui.now):''}
       </article>`;
     }).join('');
     return `<div class="site-book">${title('개발 페이지 관리')}
@@ -72,7 +98,7 @@ const SiteBook = (() => {
           <select id="site-kind" aria-label="페이지 유형별 보기">${options({all:'모든 유형',...kinds},ui.siteKind)}</select>
         </div>
         <div class="site-tabs">${tabs}</div>
-        <small>별표로 자주 쓰는 페이지를 고정하세요. 상태는 마지막 확인일 기준입니다.</small>
+        <small>${group==='youtube'?'일요일마다 채널 전체 누적 수치를 7일 전과 비교합니다. 공개 정보에서 확인할 수 없는 값은 미확인으로 표시합니다.':'별표로 자주 쓰는 페이지를 고정하세요. 상태는 마지막 확인일 기준입니다.'}</small>
         ${rows}<div id="site-empty" ${rows?'hidden':''}>${empty('표시할 페이지가 없습니다.')}
         ${button('siteReset','전체 보기',null,'outline')}</div>
       </div></div>`;
